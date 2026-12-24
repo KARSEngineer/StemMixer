@@ -181,11 +181,19 @@ let lock = null;
 async function awake() { try { if (player.playing && !document.hidden) lock ??= await navigator.wakeLock?.request("screen"); else { const l = lock; lock = null; await l?.release(); } } catch { lock = null; } }
 function play(on = !player.playing) {
   if (!song) return;
-  on ? player.play() : player.pause(); paint(); awake();
-  if (navigator.mediaSession) navigator.mediaSession.playbackState = on ? "playing" : "paused";
+  on ? player.play() : player.pause(); played();
 }
+function played() { paint(); awake(); outside(); }
+
+/* 잠금 화면과 알림에 보이는 재생 상태 */
+const session = navigator.mediaSession; let telling = 0;
+function outside() {
+  if (!session) return; session.playbackState = !song ? "none" : player.playing ? "playing" : "paused";
+  clearTimeout(telling); telling = setTimeout(() => { try { session.setPositionState(song ? { duration: length, playbackRate: 1, position: Math.max(0, Math.min(length, player.time)) } : undefined); } catch { /* 이 브라우저에는 없음 */ } }, 150);
+}
+player.addEventListener("move", outside);
 const go = s => { if (song) { player.seek(s); draw(); } };
-player.addEventListener("change", () => { paint(); awake(); host.window?.paint?.(); });
+player.addEventListener("change", () => { played(); host.window?.paint?.(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) keepNow(); else if (player.playing) player.ctx.resume().catch(() => {}); lock = null; awake(); });
 addEventListener("pagehide", keepNow);
 $("go").onclick = () => play();
@@ -214,7 +222,7 @@ addEventListener("keydown", e => {
   if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); play(); }
   if (e.target.getAttribute("role") !== "slider") { if (e.key === "ArrowLeft") go(player.time - 5); if (e.key === "ArrowRight") go(player.time + 5); }
 });
-if (navigator.mediaSession) for (const [name, act] of [["play", () => play(true)], ["pause", () => play(false)], ["seekbackward", () => go(player.time - 5)], ["seekforward", () => go(player.time + 5)]]) try { navigator.mediaSession.setActionHandler(name, act); } catch { /* 이 브라우저에는 없음 */ }
+if (session) for (const [name, act] of [["play", () => play(true)], ["pause", () => play(false)], ["stop", () => play(false)], ["seekbackward", () => go(player.time - 5)], ["seekforward", () => go(player.time + 5)], ["seekto", e => go(e.seekTime)]]) try { session.setActionHandler(name, e => { act(e); host.window?.paint?.(); }); } catch { /* 이 브라우저에는 없음 */ }
 
 /* ---- 곡 ---- */
 async function openSong(next) {
@@ -229,7 +237,8 @@ async function openSong(next) {
   naming = false; openAt = -1; shown = null; localStorage.last = song.id;
   $("title").textContent = song.title; $("list").hidden = true; $("app").style.visibility = "";
   buildTracks(); listen(); player.setLoop(loop.on ? loop : null); paint();
-  if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: song.title, artist: "StemMixer" });
+  if (session && window.MediaMetadata) session.metadata = new MediaMetadata({ title: song.title, artist: "StemMixer", artwork: [192, 512].map(n => ({ src: `icons/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png" })) });
+  outside();
 }
 let editing = null; // { id, what: "menu" | "name" | "drop" }
 function showList() { editing = null; paintSongs(); $("list").hidden = false; if (performance.now() - scanned > 5000) scan(); }
