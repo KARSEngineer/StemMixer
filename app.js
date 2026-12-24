@@ -554,6 +554,11 @@ $("song").onclick = () => showList(listOf(queue) ? queue : "songs");
 $("setback").onclick = () => up();
 $("awakeset").onclick = () => { localStorage.sleep = localStorage.sleep ? "" : 1; $("awakeset").setAttribute("aria-checked", !localStorage.sleep); awake(); };
 
+/* 내비게이션 바가 앱 아래쪽을 덮는 기기가 있어서, 그 높이만큼 앱을 줄일 수 있게 함 */
+const LIFT = 56, lifted = () => localStorage.lift ? LIFT : 0;
+function setLift(on) { localStorage.lift = on ? 1 : ""; $("phone").style.setProperty("--lift", `${lifted()}px`); $("liftset").setAttribute("aria-checked", on); layout(); }
+$("liftset").onclick = () => setLift(!localStorage.lift);
+
 /* 휴대폰의 뒤로 버튼: 앱을 나가기 전에 한 단계씩 위로 */
 const high = () => host.open || !$("settings").hidden || !$("list").hidden && !!(picking || listOf(view) || song);
 function up() {
@@ -593,7 +598,7 @@ function showP16(on) {
 }
 function placeP16() {
   const f = document.querySelector(".p16"); if (!f) return;
-  const css = getComputedStyle($("inset")), tall = innerHeight > innerWidth, w = tall ? innerHeight : innerWidth, h = tall ? innerWidth : innerHeight;
+  const css = getComputedStyle($("inset")), room = innerHeight - lifted(), tall = room > innerWidth, w = tall ? room : innerWidth, h = tall ? innerWidth : room;
   host.side = Math.max(...["Top", "Right", "Bottom", "Left"].map(s => parseFloat(css[`padding${s}`]) || 0));
   f.style.width = `${w}px`; f.style.height = `${h}px`; f.style.transform = tall ? "rotate(90deg) translateY(-100%)" : "";
 }
@@ -602,7 +607,7 @@ $("p16go").onclick = () => showP16(true);
 /* ---- 시작 ---- */
 if (localStorage.dark) setTheme(true);
 async function begin() {
-  showTune(!!localStorage.tune); layout();
+  showTune(!!localStorage.tune); setLift(!!localStorage.lift);
   if (!isSecureContext || !window.AudioWorkletNode || !navigator.storage?.getDirectory) { $("app").style.visibility = "hidden"; $("openfile").disabled = true; return hint("이 브라우저에서는 쓸 수 없어요. iPhone은 iOS 17 이상의 Safari, Android와 PC는 최신 Chrome에서 열어 주세요.", true); }
   songs = (await allSongs()).sort((a, b) => a.added - b.added); if (!listOf(queue)) queue = ""; showList("songs");
   await player.start(); requestAnimationFrame(frame);
