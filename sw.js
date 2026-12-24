@@ -1,6 +1,6 @@
 /* 인터넷 없이도 열리게 앱 파일을 기기에 둠. VERSION은 `npm run stamp`가 앱 파일의 내용으로 정함 */
-const VERSION = "b371aec71bbe";
-const FILES = ["./", "app.css", "app.js", "player.js", "library.js", "folder.js", "lists.js", "names.js", "zip.js", "worklet.js", "store-worker.js", "stretch.wasm", "p16.html", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
+const VERSION = "ea9f9acd6d2a";
+const FILES = ["./", "app.css", "app.js", "player.js", "library.js", "folder.js", "lists.js", "version.js", "names.js", "zip.js", "worklet.js", "store-worker.js", "stretch.wasm", "p16.html", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 /* 새 버전은 받아만 두고, 화면에서 '업데이트'를 누르면 바꿈. 옛 파일이 섞여 왔으면 버리고 다음에 다시 받음 */
 async function install() {
@@ -11,7 +11,7 @@ async function install() {
   if (await caches.has("b331e44fd31b")) self.skipWaiting(); // 첫 배포본(2026-12-24)에는 업데이트 버튼이 없음
 }
 self.addEventListener("install", e => e.waitUntil(install()));
-self.addEventListener("message", e => { if (e.data === "update") self.skipWaiting(); if (e.data === "version") e.ports[0].postMessage(VERSION.slice(0, 6)); });
+self.addEventListener("message", e => { if (e.data === "update") self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(all => Promise.all(all.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;

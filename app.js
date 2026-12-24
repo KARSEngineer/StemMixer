@@ -1,6 +1,7 @@
 import { Player, RATE, Store, gain, strip } from "./player.js";
 import { BUCKET, ImportError, allSongs, bring, dropSong, plan, saveSong, FULL, sourceOf } from "./library.js";
 import { allowed, filesUnder, remember, remembered, songsInside } from "./folder.js";
+import { TAG, VERSION } from "./version.js";
 import { dirOf, follow, readLists, shelves, swap, writeLists } from "./lists.js";
 
 const $ = id => document.getElementById(id);
@@ -212,7 +213,7 @@ function play(on = !player.playing) {
   if (!song) return;
   on ? player.play() : player.pause(); played();
 }
-function played() { paint(); awake(); outside(); }
+function played() { paint(); awake(); outside(); steps(); }
 
 /* 잠금 화면과 알림에 보이는 재생 상태 */
 const session = navigator.mediaSession; let telling = 0;
@@ -571,7 +572,8 @@ addEventListener("drop", async e => {
 /* ---- 설정, 알림, 화면 방향 ---- */
 let toasting = 0;
 function toast(text) { $("toast").textContent = text; $("toast").hidden = false; clearTimeout(toasting); toasting = setTimeout(() => $("toast").hidden = true, 5000); }
-$("song").onclick = () => docked() ? pane() : showList(listOf(queue) ? queue : "songs");
+const home = () => showList(listOf(queue) ? queue : "songs");
+$("song").onclick = () => docked() ? pane() : home();
 $("listset").innerHTML = $("setgo").innerHTML; $("listset").onclick = () => $("setgo").onclick();
 $("setback").onclick = () => up();
 $("awakeset").onclick = () => { localStorage.sleep = localStorage.sleep ? "" : 1; $("awakeset").setAttribute("aria-checked", !localStorage.sleep); awake(); };
@@ -581,16 +583,30 @@ const LIFT = 56, lifted = () => localStorage.lift ? LIFT : 0;
 function setLift(on) { localStorage.lift = on ? 1 : ""; $("phone").style.setProperty("--lift", `${lifted()}px`); $("liftset").setAttribute("aria-checked", on); layout(); }
 $("liftset").onclick = () => setLift(!localStorage.lift);
 
-/* 휴대폰의 뒤로 버튼: 앱을 나가기 전에 한 단계씩 위로 */
-const high = () => host.open || !$("settings").hidden || !$("list").hidden && !!(picking || listOf(view) || song && !docked());
+/* 휴대폰의 뒤로 버튼: 믹서 → 목록 → 나가기로 한 단계씩. 안드로이드는 첫 화면에서 뒤로 가면 앱을 숨기지 않고 닫아서
+   재생도 끊기므로, 재생 중에는 먼저 알리고 5초 안에 한 번 더 눌러야 나감 */
+const ANDROID = /Android/.test(navigator.userAgent);
+let warned = 0;
+const layered = () => host.open || !$("settings").hidden || !!picking || !!song && !docked() && $("list").hidden || !$("list").hidden && !!listOf(view);
+const high = () => layered() || ANDROID && player.playing && !warned;
 function up() {
   if (host.open) return host.leave(); if (!$("settings").hidden) $("settings").hidden = true;
-  else if (picking) { picking = null; return paintList(); } else if (listOf(view) && !$("list").hidden) return showList("lists"); else if (song) return hideList();
+  else if (picking) { picking = null; return paintList(); } else if (song && !docked() && $("list").hidden) return home(); else if (listOf(view)) return showList("lists");
   steps();
 }
-let below = !!history.state?.below, stepping = false;
-function steps() { const on = high(); if (on && !below) { below = true; history.pushState({ below }, ""); } else if (!on && below) { below = false; stepping = true; history.back(); } }
-addEventListener("popstate", () => { if (stepping) { stepping = false; return; } below = false; up(); steps(); });
+function warn() { toast("홈 버튼으로 나가면 계속 들려요. 한 번 더 뒤로 가면 앱이 꺼지고 재생도 멈춰요."); warned = setTimeout(() => { warned = 0; steps(); }, 5000); }
+/* 기록은 바닥과 그 위 한 칸뿐. 한 번 만든 칸은 다시 만들지 않고 앞으로 가서 씀: 화면을 누르지 않고 새로 만든 칸은
+   크롬이 뒤로 버튼에서 건너뛰어서, 뒤로를 이어서 누르면 앱이 꺼짐 */
+let above = !!history.state?.below, made = above, moving = false;
+function steps() {
+  const on = high(); if (moving || on === above) return;
+  if (on && !made) { made = above = true; history.pushState({ below: true }, ""); } else { moving = true; on ? history.forward() : history.back(); }
+}
+addEventListener("popstate", () => {
+  const was = above; above = !!history.state?.below;
+  if (moving) moving = false; else if (was && !above) { if (layered()) up(); else if (high()) warn(); }
+  steps();
+});
 $("setgo").onclick = async () => {
   $("settings").hidden = false; $("awakeset").setAttribute("aria-checked", !localStorage.sleep); steps(); showVersion(); const e = await navigator.storage.estimate?.() ?? {}, used = songs.reduce((n, s) => n + s.bytes, 0);
   $("space").textContent = `곡 ${songs.length}개가 ${used ? size(used) : "0MB"}를 쓰고 있어요.${e.quota ? ` 이 앱은 ${size(Math.max(0, e.quota - e.usage))}까지 더 쓸 수 있어요.` : ""} 곡은 이 기기에만 저장되고, 곡 목록의 ⋯에서 지울 수 있어요.`;
@@ -659,10 +675,7 @@ async function update() {
   updating = true; showUpdate(); keepNow(); if (song) await saveSong(song).catch(() => {});
   sw.addEventListener("controllerchange", () => { sessionStorage.updated = 1; location.reload(); }, { once: true }); next.postMessage("update");
 }
-function showVersion() {
-  showUpdate(); if (!sw?.controller) return;
-  const { port1, port2 } = new MessageChannel(); port1.onmessage = e => $("version").textContent = `버전 ${e.data}. 업데이트해도 곡과 믹스는 그대로 있어요.`; sw.controller.postMessage("version", [port2]);
-}
+function showVersion() { showUpdate(); $("version").textContent = `버전 ${VERSION} (${TAG}). 업데이트해도 곡과 믹스는 그대로 있어요.`; }
 const watch = () => {
   const w = reg.installing; showUpdate(); w?.addEventListener("statechange", () => {
     const early = w.state === "redundant" && !waiting() && !updating; // 방금 올려서 옛 파일이 섞여 옴
@@ -676,4 +689,4 @@ $("updateset").onclick = async () => {
   if (waiting()) return update();
   showUpdate("확인하는 중"); try { await reg.update(); showUpdate(reg.installing || waiting() ? undefined : "최신 버전이에요"); } catch { showUpdate("확인하지 못했어요. 인터넷에 연결한 뒤 눌러 주세요."); }
 };
-if (sessionStorage.updated) { delete sessionStorage.updated; toast("새 버전으로 바뀌었어요."); }
+if (sessionStorage.updated) { delete sessionStorage.updated; toast(`새 버전으로 바뀌었어요(${VERSION}).`); }
