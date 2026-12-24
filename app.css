@@ -57,9 +57,11 @@ button { cursor: pointer; touch-action: manipulation; }
 .tune { padding: 0 var(--side) 12px; display: grid; gap: 8px; }
 .dial { display: flex; align-items: center; gap: 6px; min-width: 0; } .dial > span { width: 32px; flex: none; font-size: 13.5px; font-weight: 600; color: var(--soft); }
 .dial > button:not(.small) { width: 48px; height: 44px; border-radius: 11px; background: var(--chip); font-size: 21px; font-weight: 600; flex: none; } .dial button:disabled { opacity: .4; }
-.dial output { width: 48px; text-align: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.dial .small { height: 44px; margin-left: auto; }
-.dial .slide { flex: 1; min-width: 0; height: 44px; display: grid; place-items: center; } .dial .slide > b { position: relative; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dial output { flex: 1; min-width: 0; text-align: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } .dial output small { margin-left: 9px; font-size: 13px; font-weight: 600; color: var(--soft); }
+.units { display: flex; flex: none; width: max-content; padding: 3px; border-radius: 11px; background: var(--chip); } .units button { min-width: 38px; height: 38px; padding: 0 7px; border-radius: 8px; font-size: 13px; font-weight: 650; color: var(--soft); } .units [aria-pressed=true] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .14); }
+.origin { display: flex; justify-content: space-between; gap: 8px; min-width: 0; } #infogo { display: flex; align-items: center; gap: 7px; min-width: 0; font-variant-numeric: tabular-nums; } #infogo svg { flex: none; color: var(--soft); } #infotext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .small:disabled { opacity: .4; }
+.dial .slide { flex: 1; min-width: 0; height: 44px; display: grid; place-items: center; } .dial .slide > b { position: relative; white-space: nowrap; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 399px) { #tempo > button { width: 42px; } #tempo .slide > b { font-size: 14.5px; letter-spacing: -.02em; } #tempo .units button { min-width: 36px; padding: 0 6px; } }
 .dial .in { background: var(--on); } .dial .slide::after { content: ""; position: absolute; left: 50%; top: 0; width: 1.5px; height: 7px; background: var(--soft); opacity: .6; }
 
 /* 트랙: 막대 하나가 이름, 볼륨, 지금 나는 소리 */
@@ -103,7 +105,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .wide .app { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
 .wide .head { padding: 0 0 0 var(--side); max-width: 310px; } .wide .song h1 { font-size: 16px; }
 .wide .p16go { margin-left: 6px; }
-.wide .mixes { padding: 7px var(--side) 7px 0; } .wide .app.tuning { grid-template-rows: auto auto 1fr auto; } .wide .tune { grid-column: 1 / -1; padding-bottom: 7px; } .wide .tune, .dock .tune { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; } .wide .dial > button:not(.small), .wide .dial .slide, .wide .dial .small { height: 40px; } .wide .chips { padding-left: 12px; }
+.wide .mixes { padding: 7px var(--side) 7px 0; } .wide .app.tuning { grid-template-rows: auto auto 1fr auto; } .wide .tune { grid-column: 1 / -1; padding-bottom: 7px; } .wide .tune, .dock .tune { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; } .wide .tune { row-gap: 6px; } .dock .tune { row-gap: 8px; } .wide .origin, .dock .origin { grid-column: 1 / -1; } .wide .origin .small { height: 34px; } .wide .dial > button:not(.small), .wide .dial .slide { height: 40px; } .wide .dial .units button { height: 34px; } .wide .chips { padding-left: 12px; }
 .wide .tracks { grid-column: 1 / -1; padding-top: 4px; }
 .wide .play { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) 84px; align-items: center; gap: 12px; padding-top: 5px; }
 .wide .keys { grid-row: 1; padding: 0; grid-template-columns: 54px 42px 42px 64px 42px 42px 54px; } .wide .key { height: 50px; } .wide .go { width: 50px; height: 50px; }
@@ -172,6 +174,10 @@ button { cursor: pointer; touch-action: manipulation; }
 .info { font-size: 13px; color: var(--soft); line-height: 1.6; } .info b { color: var(--ink); font-weight: 650; }
 .wait .go { opacity: .55; }
 #version { padding-top: 9px; }
+.sheet h2 { flex: 1; min-width: 0; } .row > svg { flex: none; color: var(--soft); }
+.bases { display: grid; gap: 8px; } .bases .slide.main { height: 48px; } .wide .bases, .dock .bases { grid-template-columns: 1fr 1fr; gap: 8px 18px; }
+.roots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; } .roots .chip { height: 46px; padding: 0; font-size: 15px; } .wide #info .body { grid-template-columns: minmax(0, 1fr) 190px; gap: 14px 28px; padding-top: 4px; } .wide #info .body > p { grid-column: 1 / -1; }
+.sheet .units button { min-width: 64px; } #bpm { width: 130px; height: 48px; padding: 0 13px; border-radius: 11px; border: 1.5px solid var(--line); font-size: 18px; font-weight: 650; user-select: text; -webkit-user-select: text; } #bpm:focus { border-color: var(--ink); outline: 0; } #bpmsay:not(:empty) { padding-top: 6px; }
 [hidden] { display: none !important; }
 .list .folder { position: sticky; top: 0; z-index: 1; background: var(--bg); gap: 6px; min-height: 52px; margin-top: 14px; flex-wrap: nowrap; } .list .folder b { padding-left: 2px; flex: 1; min-width: 0; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .small { height: 40px; padding: 0 12px; border-radius: 10px; background: var(--chip); font-size: 13.5px; font-weight: 600; flex: none; }

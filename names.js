@@ -18,6 +18,15 @@ export function keepsKey(name) {
   return words.some(w => DRUM.has(w)) && words.every(w => DRUM.has(w) || ALSO.has(w));
 }
 
+/* 기본 볼륨을 정할 때 쓰는 파트. 트랙 이름에서 하나로 알 수 있을 때만 */
+export const KINDS = { vocals: "보컬", drums: "드럼", bass: "베이스", guitar: "기타", piano: "피아노", other: "나머지", mr: "MR" };
+const KIND = new Map(Object.entries({ vocals: "보컬 보칼 vocal vox bgv 싱어 코러스 chorus choir", bass: "베이스 bass", guitar: "기타 guitar gtr eg ag", piano: "피아노 piano 건반 key keyboard", other: "나머지 other", mr: "mr inst instrumental 반주" }).flatMap(([k, all]) => all.split(" ").map(w => [w, k])));
+export function partOf(name) {
+  const words = name.toLowerCase().replace(/bass drum/g, "kick").split(/\P{L}+/u).filter(Boolean).map(w => KIND.has(w) || DRUM.has(w) ? w : w.replace(/s$/, ""));
+  if (words.some(w => ["클릭", "메트로놈", "click", "metronome"].includes(w))) return "";
+  const found = new Set(words.map(w => DRUM.has(w) ? "drums" : KIND.get(w)).filter(Boolean)); return found.size === 1 ? [...found][0] : "";
+}
+
 const groupBy = (list, key) => { const map = new Map(); for (const x of list) { const k = key(x); map.has(k) ? map.get(k).push(x) : map.set(k, [x]); } return [...map.values()]; };
 
 /* files: [{ path, ... }] → [{ title, tracks: [{ name, file }], dropped: [이름] }] */

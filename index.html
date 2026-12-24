@@ -26,8 +26,9 @@
       <div class="chips" id="chips"></div><button class="chip" id="tunego" aria-controls="tune"></button>
     </section>
     <section class="tune" id="tune" aria-label="키와 템포" hidden>
-      <div class="dial"><span>키</span><button id="keydown" aria-label="키 반음 내리기">−</button><output id="keynow"></output><button id="keyup" aria-label="키 반음 올리기">+</button><button class="small" id="tunereset">원래대로</button></div>
-      <div class="dial" id="tempo"><span>템포</span><button id="slower" aria-label="템포 1% 느리게">−</button><button id="faster" aria-label="템포 1% 빠르게">+</button></div>
+      <div class="dial"><span>키</span><button id="keydown" aria-label="키 반음 내리기">−</button><output id="keynow"></output><button id="keyup" aria-label="키 반음 올리기">+</button></div>
+      <div class="dial" id="tempo"><span>템포</span><button id="slower" aria-label="템포 1% 느리게">−</button><button id="faster" aria-label="템포 1% 빠르게">+</button><div class="units" role="group" aria-label="템포 단위"><button id="aspercent">%</button><button id="asbpm">BPM</button></div></div>
+      <div class="origin"><button class="small" id="infogo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 1-4.500L16.500 4a2 2 0 0 1 2.800 0l.7.7a2 2 0 0 1 0 2.800L8.500 19z"/></svg><span id="infotext"></span></button><button class="small" id="tunereset">원래대로</button></div>
     </section>
     <section class="tracks" id="tracks" aria-label="트랙"></section>
     <section class="play" aria-label="재생">
@@ -60,8 +61,20 @@
     <header><button class="ic" id="setback" aria-label="설정 닫기"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><h2>설정</h2></header>
     <div class="body">
       <div><h3>화면</h3><button class="row" id="darkset" role="switch" aria-checked="false"><span>다크 모드</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="awakeset" role="switch"><span>재생하는 동안 화면 켜 두기</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="liftset" role="switch"><span>아래쪽 띄우기<small>아래 버튼이 기기의 내비게이션 바에 가릴 때 켜세요</small></span><i class="switch" aria-hidden="true"></i></button></div>
+      <div><h3>소리</h3><button class="row" id="basego"><span>기본 볼륨<small id="basetext"></small></span><svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 3 4 4-4 4"/></svg></button></div>
       <div><h3>저장 공간</h3><p class="info" id="space"></p></div>
       <div id="about" hidden><h3>앱</h3><button class="row" id="updateset"><span id="updatetext">새 버전 확인</span></button><p class="info" id="version"></p><p class="info">키·템포 변경: Signalsmith Stretch (MIT)</p></div>
+    </div>
+  </section>
+  <section class="sheet" id="base" aria-label="기본 볼륨" hidden>
+    <header><button class="ic" id="baseback" aria-label="기본 볼륨 닫기"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><h2>기본 볼륨</h2><button class="small" id="basereset">모두 0 dB</button></header>
+    <div class="body"><p class="info">새로 불러오는 곡은 이 볼륨으로 시작해요. 이미 불러온 곡은 믹서에서 '기본 볼륨'을 누르면 돼요.</p><div class="bases" id="bases"></div><p class="info">트랙 이름을 보고 파트를 알아봐요. 끌어서 바꾸고, 두 번 누르면 0 dB이 돼요.</p></div>
+  </section>
+  <section class="sheet" id="info" aria-label="원래 키와 BPM" hidden>
+    <header><button class="ic" id="infoback" aria-label="원래 키와 BPM 닫기"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><h2>원래 키와 BPM</h2></header>
+    <div class="body"><p class="info"><b id="infotitle"></b><br>적어 두면 이 곡에 저장되고, 바꾼 키와 BPM이 함께 보여요.</p>
+      <div><h3>키</h3><div class="roots" id="roots"></div><div class="units" role="group" aria-label="장조와 단조"><button id="major">장조</button><button id="minor">단조</button></div></div>
+      <div><h3>BPM</h3><input id="bpm" inputmode="decimal" enterkeyhint="done" maxlength="6" autocomplete="off" placeholder="예: 120" aria-label="원래 BPM"><p class="info" id="bpmsay" role="status"></p></div>
     </div>
   </section>
   <div class="toast" id="toast" role="status" hidden></div>

@@ -2,6 +2,7 @@ import { Player, RATE, Store, gain, strip } from "./player.js";
 import { BUCKET, ImportError, allSongs, bring, dropSong, plan, saveSong, FULL, sourceOf } from "./library.js";
 import { allowed, filesUnder, remember, remembered, songsInside } from "./folder.js";
 import { TAG, VERSION } from "./version.js";
+import { KINDS, partOf } from "./names.js";
 import { dirOf, follow, readLists, shelves, swap, writeLists } from "./lists.js";
 
 const $ = id => document.getElementById(id);
@@ -22,7 +23,11 @@ const copy = list => list.map(t => ({ ...t }));
 const fresh = name => ({ name, vol: 0, pan: 0, low: 0, mid: 0, high: 0, mute: false, solo: false });
 
 /* ---- 믹스 ---- */
-const MIXES = { same: ["모두 같게", () => tracks.forEach(t => Object.assign(t, { vol: 0, mute: false, solo: false }))] };
+const level = pick => tracks.forEach(t => Object.assign(t, { vol: pick(t), mute: false, solo: false }));
+const MIXES = { same: ["모두 같게", () => level(() => 0)], base: ["기본 볼륨", () => level(t => base[partOf(t.name)] ?? 0)] };
+/* 설정에서 고르는 파트별 dB. 0인 파트는 넣지 않음. 믹스가 '기본 볼륨'인 곡은 바꾼 값을 따라감 */
+let base = {}; try { for (const [k, v] of Object.entries(JSON.parse(localStorage.base ?? "{}"))) if (KINDS[k] && Number.isFinite(v)) base[k] = v; } catch { /* 처음부터 */ }
+const based = () => Object.keys(base).length > 0;
 function choose(id) {
   if (MIXES[id]) MIXES[id][1](); else tracks = copy(id === "custom" ? custom : saved[id].tracks);
   mix = id; mixed();
@@ -108,7 +113,7 @@ function sizeRows() {
 
 function paintChips() {
   const chip = (id, name) => { const b = make("button", "chip", name); b.setAttribute("aria-pressed", mix === id); b.onclick = () => choose(id); return b; };
-  const all = Object.entries(MIXES).map(([id, [name]]) => chip(id, name)), box = $("chips");
+  const all = Object.entries(MIXES).filter(([id]) => id !== "base" || based()).map(([id, [name]]) => chip(id, name)), box = $("chips");
   if (custom) all.push(chip("custom", "직접 조절"));
   saved.forEach((s, i) => all.push(chip(i, s.name)));
   if (naming) {
@@ -124,24 +129,49 @@ function paintChips() {
   if (on && shown !== mix) { box.scrollLeft = Math.max(0, last.offsetLeft + last.offsetWidth - box.offsetLeft - box.clientWidth + 16); shown = mix; }
 }
 
-/* ---- 키와 템포: 곡마다 따로 ---- */
+/* ---- 키와 템포: 곡마다 따로. song.info: 적어 둔 원래 키(root 0~11, minor)와 bpm ---- */
 const KEYS = 12, SLOW = .5, FAST = 1.5, signed = n => `${n > 0 ? "+" : ""}${n}`, percent = () => `${Math.round(tone.tempo * 100)}%`;
-const tempo = makeSlide({ label: "템포", reset: .5, get: () => tone.tempo - SLOW, set: x => setTone({ tempo: SLOW + x }), text: percent, done: () => {} }); tempo.append(make("b")); $("slower").after(tempo);
+const MAJOR = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"], MINOR = ["Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm"]; // StemSplitter와 같은 표기
+const info = () => song?.info ?? {}, keyName = (up = 0) => info().root === undefined ? "" : (info().minor ? MINOR : MAJOR)[(info().root + up + 24) % 12];
+const bpmNow = () => Math.round(info().bpm * tone.tempo * 10) / 10, inBpm = () => !!info().bpm && localStorage.unit !== "percent";
+/* 템포를 이 BPM으로. 원래 BPM에 소수가 있어도 가까우면 원래 빠르기로 */
+const toBpm = to => setTone({ tempo: Math.abs(to - info().bpm) < .5 ? 1 : to / info().bpm });
+const nudge = way => inBpm() ? toBpm(way > 0 ? Math.floor(bpmNow()) + 1 : Math.ceil(bpmNow()) - 1) : setTone({ tempo: Math.round(tone.tempo * 100 + way) / 100 });
+const tempoText = () => !inBpm() ? percent() : tone.tempo === 1 ? `${info().bpm} BPM` : `${info().bpm} → ${bpmNow()}`;
+const tempo = makeSlide({ label: "템포", reset: .5, get: () => tone.tempo - SLOW, set: x => x === .5 ? setTone({ tempo: 1 }) : inBpm() ? toBpm(Math.round((SLOW + x) * info().bpm)) : setTone({ tempo: Math.round((SLOW + x) * 100) / 100 }), text: tempoText, done: () => {} }); tempo.append(make("b")); $("slower").after(tempo);
 function setTone({ key = tone.key, tempo = tone.tempo }) {
-  tone = { key: Math.max(-KEYS, Math.min(KEYS, key)), tempo: Math.max(SLOW, Math.min(FAST, Math.round(tempo * 100) / 100)) }; player.tune(tone.key, tone.tempo); paintTone(); keep();
+  tone = { key: Math.max(-KEYS, Math.min(KEYS, key)), tempo: Math.max(SLOW, Math.min(FAST, Math.round(tempo * 1e4) / 1e4)) }; player.tune(tone.key, tone.tempo); paintTone(); keep();
 }
 function paintTone() {
-  const { key } = tone, off = player.tunable === false, now = [key && `키 ${signed(key)}`, tone.tempo !== 1 && percent()].filter(Boolean), open = !$("tune").hidden;
-  $("tunego").textContent = now.join(" · ") || "키·템포"; $("tunego").setAttribute("aria-pressed", now.length > 0); $("tunego").setAttribute("aria-expanded", open);
-  $("keynow").textContent = signed(key); tempo.paint(); tempo.lastChild.textContent = percent();
-  $("keydown").disabled = off || key === -KEYS; $("keyup").disabled = off || key === KEYS; $("slower").disabled = off || tone.tempo === SLOW; $("faster").disabled = off || tone.tempo === FAST; $("tunereset").disabled = !now.length;
+  const { key } = tone, off = player.tunable === false, was = keyName(), { bpm } = info(), changed = key !== 0 || tone.tempo !== 1, keys = was && key ? `${was} → ${keyName(key)}` : was, unit = inBpm();
+  const now = [keys || key && `키 ${signed(key)}`, unit || bpm && tone.tempo === 1 ? `${bpmNow()} BPM` : tone.tempo !== 1 && percent()].filter(Boolean);
+  const open = !$("tune").hidden, all = now.join(" · "); $("tunego").textContent = !open && all || "키·템포"; $("tunego").setAttribute("aria-label", ["키·템포", all].filter(Boolean).join(", ")); $("tunego").setAttribute("aria-pressed", changed); $("tunego").setAttribute("aria-expanded", open); // 펼치면 바로 아래에 나오므로 짧게
+  $("keynow").replaceChildren(keys || signed(key), ...keys && key ? [make("small", "", signed(key))] : []); tempo.paint(); tempo.lastChild.textContent = tempoText();
+  $("infotext").textContent = was || bpm ? `원래 ${[was, bpm && `${bpm} BPM`].filter(Boolean).join(" · ")}` : "원래 키·BPM 적기"; $("aspercent").setAttribute("aria-pressed", !unit); $("asbpm").setAttribute("aria-pressed", unit);
+  $("slower").setAttribute("aria-label", `템포 ${unit ? "1 BPM" : "1%"} 느리게`); $("faster").setAttribute("aria-label", `템포 ${unit ? "1 BPM" : "1%"} 빠르게`);
+  $("keydown").disabled = off || key === -KEYS; $("keyup").disabled = off || key === KEYS; $("slower").disabled = off || tone.tempo === SLOW; $("faster").disabled = off || tone.tempo === FAST; $("tunereset").disabled = !changed;
 }
+$("aspercent").onclick = () => { localStorage.unit = "percent"; paintTone(); };
+$("asbpm").onclick = () => { localStorage.unit = "bpm"; paintTone(); if (!info().bpm) { showInfo(); $("bpm").focus(); } };
+/* 원래 키와 BPM 적기 */
+function tell(more) { song.info = { ...info(), ...more }; for (const k in song.info) if (song.info[k] === undefined) delete song.info[k]; paintInfo(); paintTone(); keep(); }
+function paintInfo() {
+  const { root, minor = false } = info(); $("infotitle").textContent = song.title; $("major").setAttribute("aria-pressed", !minor); $("minor").setAttribute("aria-pressed", minor);
+  $("roots").replaceChildren(...(minor ? MINOR : MAJOR).map((n, i) => { const b = make("button", "chip", n); b.setAttribute("aria-pressed", root === i); b.onclick = () => tell({ root: root === i ? undefined : i }); return b; }));
+}
+function showInfo() { paintInfo(); $("bpm").value = info().bpm ?? ""; $("bpmsay").textContent = ""; $("info").hidden = false; steps(); }
+$("infogo").onclick = showInfo; $("infoback").onclick = () => up(); $("major").onclick = () => tell({ minor: undefined }); $("minor").onclick = () => tell({ minor: true });
+$("bpm").oninput = () => {
+  const text = $("bpm").value.trim().replace(",", "."), n = Math.round(Number(text) * 10) / 10, ok = n >= 20 && n <= 400;
+  $("bpmsay").textContent = text && !ok && (text.length > 2 || !(Number(text) > 0)) ? "20부터 400까지의 숫자로 적어 주세요." : ""; tell({ bpm: ok ? n : undefined });
+};
+$("bpm").onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") $("bpm").blur(); };
 function showTune(on) { $("tune").hidden = !on; $("app").classList.toggle("tuning", on); localStorage.tune = on ? 1 : ""; paintTone(); sizeRows(); }
 $("tunego").onclick = () => { showTune($("tune").hidden); if (player.tunable === false) toast("이 기기에서는 키와 템포를 바꿀 수 없어요. 브라우저를 최신 버전으로 업데이트해 보세요."); };
 $("tunereset").onclick = () => setTone({ key: 0, tempo: 1 });
 player.addEventListener("engine", () => paintTone());
 /* 누르고 있으면 이어서 바뀜 */
-for (const [id, act] of [["keydown", () => setTone({ key: tone.key - 1 })], ["keyup", () => setTone({ key: tone.key + 1 })], ["slower", () => setTone({ tempo: tone.tempo - .01 })], ["faster", () => setTone({ tempo: tone.tempo + .01 })]]) {
+for (const [id, act] of [["keydown", () => setTone({ key: tone.key - 1 })], ["keyup", () => setTone({ key: tone.key + 1 })], ["slower", () => nudge(-1)], ["faster", () => nudge(1)]]) {
   let wait = 0, ran = false; const b = $(id), stop = () => clearTimeout(wait), more = () => { ran = true; act(); if (!b.disabled) wait = setTimeout(more, 110); };
   b.onpointerdown = () => { stop(); ran = false; wait = setTimeout(more, 450); }; for (const type of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(type, stop);
   b.oncontextmenu = e => e.preventDefault(); b.onclick = () => { stop(); if (!ran) act(); ran = false; };
@@ -276,7 +306,7 @@ async function openSong(next, on = false) {
   }
   if (player.song !== next) return false; // 그사이 다른 곡을 누름
   song = next; length = song.frames / RATE; const m = song.mix;
-  tracks = song.names.map((name, i) => ({ ...fresh(name), ...m?.tracks[i], name })); mix = m?.id ?? "same"; custom = m?.custom ?? null; saved = m?.saved ?? []; loop = m?.loop ? { ...m.loop } : { on: false, a: null, b: null }; tone = { key: m?.key ?? 0, tempo: m?.tempo ?? 1 };
+  tracks = song.names.map((name, i) => ({ ...fresh(name), ...m?.tracks[i], name })); mix = m?.id ?? "base"; if (mix === "base") { MIXES.base[1](); if (!based()) mix = "same"; } custom = m?.custom ?? null; saved = m?.saved ?? []; loop = m?.loop ? { ...m.loop } : { on: false, a: null, b: null }; tone = { key: m?.key ?? 0, tempo: m?.tempo ?? 1 };
   naming = false; openAt = -1; shown = null; localStorage.last = song.id; $("title").textContent = song.title;
   if (host.open) showP16(true); else $("app").style.visibility = "";
   buildTracks(); paintTone(); listen(); player.setLoop(loop.on ? loop : null); if (on && player.playing) player.play(); played(); where(); refresh(); return true;
@@ -499,7 +529,7 @@ async function bringAll() {
 function keepSong(next) {
   const old = songs.find(x => x.title === next.title && x.names.join("\n") === next.names.join("\n") && !(x.from && next.from && x.from !== next.from)); if (!old) { songs.push(next); return next; }
   if (old === song) { keepNow(); player.close(); song = null; }
-  next.mix = old.mix; next.p16 = old.p16; next.added = old.added; next.from ??= old.from; saveSong(next); songs[songs.indexOf(old)] = next; settle(old.id, next.id);
+  next.mix = old.mix; next.info = old.info; next.p16 = old.p16; next.added = old.added; next.from ??= old.from; saveSong(next); songs[songs.indexOf(old)] = next; settle(old.id, next.id);
   dropSong(old.id).then(() => store.call("remove", { song: old.id })).catch(() => {}); return next;
 }
 const picked = input => { const files = [...input.files].map(file => ({ path: file.webkitRelativePath || file.name, file })); input.value = ""; return files; };
@@ -576,6 +606,15 @@ const home = () => showList(listOf(queue) ? queue : "songs");
 $("song").onclick = () => docked() ? pane() : home();
 $("listset").innerHTML = $("setgo").innerHTML; $("listset").onclick = () => $("setgo").onclick();
 $("setback").onclick = () => up();
+/* 기본 볼륨: 새로 불러오는 곡의 파트별 시작 볼륨 */
+const bases = Object.entries(KINDS).map(([part, name]) => {
+  const value = make("span", "db"), row = makeSlide({ cls: "main", label: `${name} 기본 볼륨`, reset: .75, get: () => fromDb(base[part] ?? 0), text: () => dbText(base[part] ?? 0), set: x => { const d = Math.max(-48, Math.round(toDb(x) * 2) / 2); if (d) base[part] = d; else delete base[part]; }, done: rebased });
+  row.append(make("i", "zero"), make("span", "nm", name), value); const paint = row.paint; row.paint = () => { paint(); value.textContent = dbText(base[part] ?? 0); }; return row;
+});
+$("bases").append(...bases);
+function paintBase() { bases.forEach(b => b.paint()); $("basereset").disabled = !based(); $("basetext").textContent = Object.keys(KINDS).filter(k => k in base).map(k => `${KINDS[k]} ${dbText(base[k])}`).join(", ") || "모든 파트 0 dB"; }
+function rebased() { localStorage.base = JSON.stringify(base); paintBase(); if (song && mix === "base") choose(based() ? "base" : "same"); else paint(); }
+$("basego").onclick = () => { $("base").hidden = false; steps(); }; $("baseback").onclick = () => up(); $("basereset").onclick = () => { base = {}; rebased(); }; paintBase();
 $("awakeset").onclick = () => { localStorage.sleep = localStorage.sleep ? "" : 1; $("awakeset").setAttribute("aria-checked", !localStorage.sleep); awake(); };
 
 /* 내비게이션 바가 앱 아래쪽을 덮는 기기가 있어서, 그 높이만큼 앱을 줄일 수 있게 함 */
@@ -587,10 +626,11 @@ $("liftset").onclick = () => setLift(!localStorage.lift);
    재생도 끊기므로, 재생 중에는 먼저 알리고 5초 안에 한 번 더 눌러야 나감 */
 const ANDROID = /Android/.test(navigator.userAgent);
 let warned = 0;
-const layered = () => host.open || !$("settings").hidden || !!picking || !!song && !docked() && $("list").hidden || !$("list").hidden && !!listOf(view);
+const sheet = () => ["base", "info", "settings"].find(id => !$(id).hidden); // 위에 있는 것부터
+const layered = () => host.open || !!sheet() || !!picking || !!song && !docked() && $("list").hidden || !$("list").hidden && !!listOf(view);
 const high = () => layered() || ANDROID && player.playing && !warned;
 function up() {
-  if (host.open) return host.leave(); if (!$("settings").hidden) $("settings").hidden = true;
+  if (host.open) return host.leave(); if (sheet()) $(sheet()).hidden = true;
   else if (picking) { picking = null; return paintList(); } else if (song && !docked() && $("list").hidden) return home(); else if (listOf(view)) return showList("lists");
   steps();
 }
