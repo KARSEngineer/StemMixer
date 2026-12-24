@@ -28,7 +28,7 @@ function silence(seconds = 30, rate = 8000) {
 export class Player extends EventTarget {
   constructor(store) {
     super(); this.store = store; this.gen = 0; this.song = null; this.time = 0; this.playing = false; this.levels = []; this.loop = null; this.params = null; this.starved = 0; this.peak = 0;
-    const tag = this.tag = new Audio(silence()); tag.loop = true; tag.preload = "auto";
+    const tag = this.tag = new Audio(); tag.preload = "none"; tag.loop = true; tag.src = silence(); // 재생할 때 읽음. 미리 읽으면 기기의 그래픽이 멈췄을 때 앱이 열리지 않음
     /* 전화가 오거나 이어폰이 빠지거나 다른 앱이 소리를 내면 기기가 tag를 멈추고, 끝나면 다시 틂. 그대로 따라감 */
     tag.addEventListener("pause", () => { if (this.playing && tag.paused) { this.pause(); this.say("change"); } });
     tag.addEventListener("play", () => { if (this.playing || tag.paused) return; if (!this.song) return tag.pause(); this.play(); this.say("change"); });
@@ -54,8 +54,10 @@ export class Player extends EventTarget {
   }
   send(m) { this.node?.port.postMessage(m); }
 
-  async open(song) {
-    this.pause(); this.song = song; this.time = 0; this.loop = null; this.levels = song.names.map(() => 0);
+  /* on: 이어서 틀 곡. 기기에는 계속 재생 중으로 두어, 화면이 꺼져 있어도 다음 곡으로 넘어감 */
+  async open(song, on = false) {
+    if (on) { this.send({ play: false }); this.begin(); } else this.pause();
+    this.song = song; this.time = 0; this.loop = null; this.levels = song.names.map(() => 0);
     await this.attach();
   }
   async attach() {
@@ -67,9 +69,9 @@ export class Player extends EventTarget {
   close() { this.pause(); this.gen++; this.song = null; this.send({ load: { gen: this.gen, tracks: 0, frames: 0 } }); }
 
   /* 누른 순간에 불러야 iPhone에서 소리가 켜짐 */
-  play() {
-    if (!this.song) return;
-    clearTimeout(this.rest); this.playing = true; this.moved = this.waited = performance.now(); this.ctx.resume().catch(() => {}); this.tag.play().catch(() => {}); this.send({ play: true });
+  play() { if (this.song) { this.begin(); this.send({ play: true }); } }
+  begin() {
+    clearTimeout(this.rest); this.playing = true; this.moved = this.waited = performance.now(); this.ctx.resume().catch(() => {}); this.tag.play().catch(() => {});
     clearInterval(this.watch); this.watch = setInterval(() => this.check(), 1000);
   }
   pause() {
@@ -86,7 +88,7 @@ export class Player extends EventTarget {
     if (!m.stalled) this.waited = performance.now();
     const at = m.pos / RATE; if (at !== this.last || m.stalled) this.moved = performance.now(); this.last = at;
     if (this.playing && performance.now() - (this.asked ?? 0) > 120) { const back = at < this.time - .3; this.time = at; if (back) this.say("move"); } // 구간 처음으로 돌아감
-    if (m.ended) { this.time = 0; this.pause(); this.say("change"); }
+    if (m.ended) { this.time = 0; if (this.after?.()) return; this.pause(); this.say("change"); } // after: 다음 곡이 있으면 틀고 true
   }
   /* 전화나 화면 잠금 뒤에 소리가 돌아오지 않으면 소리 장치를 새로 엶 */
   async check() {

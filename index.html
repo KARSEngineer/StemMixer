@@ -17,7 +17,7 @@
 <main class="phone" id="phone">
   <div class="app" id="app">
     <header class="head">
-      <button class="song" id="song" aria-label="곡 목록 열기"><h1 id="title"></h1><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 4 4 4-4"/></svg></button>
+      <button class="song" id="song" aria-label="곡 목록 열기"><span class="names"><h1 id="title"></h1><span id="where"></span></span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 4 4 4-4"/></svg></button>
       <button class="update" hidden>업데이트</button>
       <button class="p16go" id="p16go">P16 연습</button>
       <button class="ic" id="setgo" aria-label="설정"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M9.96 4.89 10.44 2.12 13.56 2.12 14.04 4.89 15.59 5.53 17.88 3.91 20.09 6.12 18.47 8.41 19.11 9.96 21.88 10.44 21.88 13.56 19.11 14.04 18.47 15.59 20.09 17.88 17.88 20.09 15.59 18.47 14.04 19.11 13.56 21.88 10.44 21.88 9.96 19.11 8.41 18.47 6.12 20.09 3.91 17.88 5.53 15.59 4.89 14.04 2.12 13.56 2.12 10.44 4.89 9.96 5.53 8.41 3.91 6.12 6.12 3.91 8.41 5.53Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
@@ -30,25 +30,32 @@
       <div class="wave" id="wave"><canvas id="cv"></canvas></div>
       <div class="times"><b id="now"></b><span class="lp" id="lp"></span><span id="len"></span></div>
       <div class="keys">
-        <button class="key" id="loop"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2.5 3.5 3.5L17 9.5"/><path d="M3.5 11.5V9a3 3 0 0 1 3-3h14"/><path d="M7 21.500 3.500 18 7 14.500"/><path d="M20.500 12.500V15a3 3 0 0 1-3 3h-14"/></svg>구간 반복</button>
+        <button class="key named" id="loop"><svg width="30" height="25" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500V7a2.500 2.500 0 0 1 2.500-2.500h17A2.500 2.500 0 0 1 26 7v2.500M23 7l3 3 3-3"/><text x="4.500" y="21.500" font-size="11.500" font-weight="750" text-anchor="middle" fill="currentColor" stroke="none">A</text><text x="25.500" y="21.500" font-size="11.500" font-weight="750" text-anchor="middle" fill="currentColor" stroke="none">B</text></svg>구간 반복</button>
+        <button class="key" id="prev" aria-label="이전 곡"><svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="5" width="2.600" height="14" rx="1.200"/><path d="M20 6.200v11.600a1 1 0 0 1-1.500.86L9 12.870a1 1 0 0 1 0-1.740l9.500-5.790A1 1 0 0 1 20 6.200Z"/></svg></button>
         <button class="key" id="back" aria-label="5초 뒤로"><svg width="32" height="32" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8.200A10 10 0 1 1 5 16"/><path d="M9.600 3.600 8.800 8.500l4.900.8"/><text x="15.200" y="19.800" font-size="10.500" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">5</text></svg></button>
         <button class="go" id="go"></button>
         <button class="key" id="fwd" aria-label="5초 앞으로"><svg width="32" height="32" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8.200A10 10 0 1 0 25 16"/><path d="m20.400 3.600.8 4.900-4.900.8"/><text x="14.800" y="19.800" font-size="10.500" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">5</text></svg></button>
-        <button class="key" id="first"><svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="5" width="2.600" height="14" rx="1.200"/><path d="M20 6.200v11.600a1 1 0 0 1-1.500.86L9 12.870a1 1 0 0 1 0-1.740l9.500-5.790A1 1 0 0 1 20 6.200Z"/></svg><span id="firstname">처음</span></button>
+        <button class="key" id="next" aria-label="다음 곡"><svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor"><rect x="17.400" y="5" width="2.600" height="14" rx="1.200"/><path d="M4 6.200v11.600a1 1 0 0 0 1.500.86L15 12.870a1 1 0 0 0 0-1.740L5.500 5.340A1 1 0 0 0 4 6.200Z"/></svg></button>
+        <button class="key named" id="repeat"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2.500 3.500 3.500L17 9.500"/><path d="M3.500 11.500V9a3 3 0 0 1 3-3h14"/><path d="M7 21.500 3.500 18 7 14.500"/><path d="M20.500 12.500V15a3 3 0 0 1-3 3h-14"/><text id="once" x="12" y="15.400" font-size="9.500" font-weight="750" text-anchor="middle" fill="currentColor" stroke="none">1</text></svg><span id="repeatname"></span></button>
       </div>
     </section>
   </div>
-  <section class="list" id="list" aria-label="곡 목록">
-    <header><button class="ic" id="listback" aria-label="곡 목록 닫기" hidden><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><h2>곡 목록</h2><button class="update" hidden>업데이트</button></header>
+  <section class="list" id="list" aria-label="곡과 재생목록">
+    <header><button class="ic" id="listback" hidden><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><div class="tabs" id="tabs"><button id="tabsongs">곡</button><button id="tablists">재생목록</button></div><h2 id="listname" hidden></h2><button class="update" hidden>업데이트</button><button class="ic" id="listmore" aria-label="재생목록 더 보기" hidden><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="4" cy="10" r="1.8"/><circle cx="10" cy="10" r="1.8"/><circle cx="16" cy="10" r="1.8"/></svg></button></header>
     <ul id="songs"></ul>
-    <div><div class="opens"><button class="openfile" id="openfile">스템 파일 열기</button><button class="openfile plain" id="openfolder">폴더 열기</button><button class="openfile plain" id="stopopen" hidden>그만 열기</button></div><p id="openhint" role="status"></p></div>
+    <div class="foot">
+      <div class="opens" id="opens"><button class="openfile" id="openfile">스템 파일 열기</button><button class="openfile plain" id="openfolder">폴더 열기</button></div>
+      <div class="opens" id="acts" hidden></div>
+      <div class="say"><p id="openhint" role="status"></p><button class="small" id="stopopen" hidden>그만 열기</button></div>
+      <div class="mini" id="mini" hidden><button class="pick" id="miniopen"><b id="minititle"></b><span id="miniwhere"></span></button><button class="ic" id="minigo"></button><button class="ic" id="mininext" aria-label="다음 곡"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="17.400" y="5" width="2.600" height="14" rx="1.200"/><path d="M4 6.200v11.600a1 1 0 0 0 1.500.86L15 12.870a1 1 0 0 0 0-1.740L5.500 5.340A1 1 0 0 0 4 6.200Z"/></svg></button></div>
+    </div>
     <input type="file" id="files" multiple hidden accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aif,.aiff,.zip,application/zip,application/x-zip-compressed">
     <input type="file" id="folder" webkitdirectory multiple hidden>
   </section>
   <section class="sheet" id="settings" aria-label="설정" hidden>
     <header><button class="ic" id="setback" aria-label="설정 닫기"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><h2>설정</h2></header>
     <div class="body">
-      <div><h3>화면</h3><button class="row" id="darkset" role="switch" aria-checked="false"><span>다크 모드</span><i class="switch" aria-hidden="true"></i></button></div>
+      <div><h3>화면</h3><button class="row" id="darkset" role="switch" aria-checked="false"><span>다크 모드</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="awakeset" role="switch"><span>재생하는 동안 화면 켜 두기</span><i class="switch" aria-hidden="true"></i></button></div>
       <div><h3>저장 공간</h3><p class="info" id="space"></p></div>
       <div id="about" hidden><h3>앱</h3><button class="row" id="updateset"><span id="updatetext">새 버전 확인</span></button><p class="info" id="version"></p></div>
     </div>
