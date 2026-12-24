@@ -23,7 +23,11 @@
       <button class="ic" id="setgo" aria-label="설정"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M9.96 4.89 10.44 2.12 13.56 2.12 14.04 4.89 15.59 5.53 17.88 3.91 20.09 6.12 18.47 8.41 19.11 9.96 21.88 10.44 21.88 13.56 19.11 14.04 18.47 15.59 20.09 17.88 17.88 20.09 15.59 18.47 14.04 19.11 13.56 21.88 10.44 21.88 9.96 19.11 8.41 18.47 6.12 20.09 3.91 17.88 5.53 15.59 4.89 14.04 2.12 13.56 2.12 10.44 4.89 9.96 5.53 8.41 3.91 6.12 6.12 3.91 8.41 5.53Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
     </header>
     <section class="mixes" aria-label="믹스 고르기">
-      <div class="chips" id="chips"></div>
+      <div class="chips" id="chips"></div><button class="chip" id="tunego" aria-controls="tune"></button>
+    </section>
+    <section class="tune" id="tune" aria-label="키와 템포" hidden>
+      <div class="dial"><span>키</span><button id="keydown" aria-label="키 반음 내리기">−</button><output id="keynow"></output><button id="keyup" aria-label="키 반음 올리기">+</button><button class="small" id="tunereset">원래대로</button></div>
+      <div class="dial" id="tempo"><span>템포</span><button id="slower" aria-label="템포 1% 느리게">−</button><button id="faster" aria-label="템포 1% 빠르게">+</button></div>
     </section>
     <section class="tracks" id="tracks" aria-label="트랙"></section>
     <section class="play" aria-label="재생">
@@ -57,7 +61,7 @@
     <div class="body">
       <div><h3>화면</h3><button class="row" id="darkset" role="switch" aria-checked="false"><span>다크 모드</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="awakeset" role="switch"><span>재생하는 동안 화면 켜 두기</span><i class="switch" aria-hidden="true"></i></button></div>
       <div><h3>저장 공간</h3><p class="info" id="space"></p></div>
-      <div id="about" hidden><h3>앱</h3><button class="row" id="updateset"><span id="updatetext">새 버전 확인</span></button><p class="info" id="version"></p></div>
+      <div id="about" hidden><h3>앱</h3><button class="row" id="updateset"><span id="updatetext">새 버전 확인</span></button><p class="info" id="version"></p><p class="info">키·템포 변경: Signalsmith Stretch (MIT)</p></div>
     </div>
   </section>
   <div class="toast" id="toast" role="status" hidden></div>

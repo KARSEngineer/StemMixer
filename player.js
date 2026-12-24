@@ -1,3 +1,5 @@
+import { keepsKey } from "./names.js";
+
 /* 화면과 소리 사이. 섞기는 worklet.js, 읽기와 쓰기는 store-worker.js가 함 */
 export const RATE = 48000; // 휴대폰 대부분이 쓰는 값. 가져올 때 여기에 맞춰 두면 재생할 때 바꾸지 않아도 됨
 
@@ -27,7 +29,7 @@ function silence(seconds = 30, rate = 8000) {
 
 export class Player extends EventTarget {
   constructor(store) {
-    super(); this.store = store; this.gen = 0; this.song = null; this.time = 0; this.playing = false; this.levels = []; this.loop = null; this.params = null; this.starved = 0; this.peak = 0;
+    super(); this.store = store; this.gen = 0; this.song = null; this.time = 0; this.playing = false; this.levels = []; this.loop = null; this.params = null; this.key = 0; this.tempo = 1; this.tunable = null; this.starved = 0; this.peak = 0;
     const tag = this.tag = new Audio(); tag.preload = "none"; tag.loop = true; tag.src = silence(); // 재생할 때 읽음. 미리 읽으면 기기의 그래픽이 멈췄을 때 앱이 열리지 않음
     /* 전화가 오거나 이어폰이 빠지거나 다른 앱이 소리를 내면 기기가 tag를 멈추고, 끝나면 다시 틂. 그대로 따라감 */
     tag.addEventListener("pause", () => { if (this.playing && tag.paused) { this.pause(); this.say("change"); } });
@@ -42,9 +44,15 @@ export class Player extends EventTarget {
     await ctx.audioWorklet.addModule(new URL("./worklet.js", import.meta.url));
     if (ctx !== this.ctx) return;
     this.node = new AudioWorkletNode(ctx, "stem-mixer", { numberOfInputs: 0, outputChannelCount: [2] }); this.node.connect(ctx.destination);
-    this.node.port.onmessage = ({ data }) => data.ask ? this.link?.postMessage(data.ask) : this.hear(data);
+    this.node.port.onmessage = ({ data }) => data.ask ? this.link?.postMessage(data.ask) : "engine" in data ? (this.tunable = data.engine, this.say("engine")) : this.hear(data);
+    this.arm();
     const { port1, port2 } = new MessageChannel(); await this.store.call("connect", { port: port2 }, [port2]);
     if (this.relay) this.pass(port1); else this.node.port.postMessage({ store: port1 }, [port1]);
+  }
+  /* 키·템포 엔진. 받지 못했으면 다음에 키나 템포를 바꿀 때 다시 받음. 엔진이 안 되는 기기면 tunable이 false */
+  arm() {
+    const port = this.node?.port; if (!port) return;
+    (this.wasm ??= fetch(new URL("./stretch.wasm", import.meta.url)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })).then(b => port.postMessage({ engine: b }), () => { this.wasm = null; });
   }
   pass(port) { this.link = port; port.onmessage = ({ data }) => this.node?.port.postMessage({ chunk: data }, [data.data.buffer]); }
   /* 저장소와 소리 쪽이 바로 이어지지 않으면 여기를 거치게 함 */
@@ -55,16 +63,16 @@ export class Player extends EventTarget {
   send(m) { this.node?.port.postMessage(m); }
 
   /* on: 이어서 틀 곡. 기기에는 계속 재생 중으로 두어, 화면이 꺼져 있어도 다음 곡으로 넘어감 */
-  async open(song, on = false) {
+  async open(song, on = false, { key = 0, tempo = 1 } = {}) {
     if (on) { this.send({ play: false }); this.begin(); } else this.pause();
-    this.song = song; this.time = 0; this.loop = null; this.levels = song.names.map(() => 0);
+    this.song = song; this.key = key; this.tempo = tempo; this.time = 0; this.loop = null; this.levels = song.names.map(() => 0);
     await this.attach();
   }
   async attach() {
     const { song } = this, gen = ++this.gen, tracks = song.names.length;
     await this.store.call("open", { song: song.id, gen, tracks });
     if (gen !== this.gen) return;
-    this.send({ load: { gen, tracks, frames: song.frames, at: Math.round(this.time * RATE) }, set: this.params ?? undefined, loop: frames(this.loop) });
+    this.send({ tune: { key: this.key, tempo: this.tempo }, load: { gen, tracks, frames: song.frames, at: Math.round(this.time * RATE), fixed: song.names.map(keepsKey) }, set: this.params ?? undefined, loop: frames(this.loop) });
   }
   close() { this.pause(); this.gen++; this.song = null; this.send({ load: { gen: this.gen, tracks: 0, frames: 0 } }); }
 
@@ -80,6 +88,8 @@ export class Player extends EventTarget {
   }
   seek(s) { this.time = Math.max(0, Math.min(this.song.frames / RATE - .05, s)); this.asked = performance.now(); this.send({ seek: this.time * RATE }); this.say("move"); }
   setLoop(loop) { this.loop = loop && { ...loop }; this.send({ loop: frames(this.loop) }); }
+  /* 키는 반음, 템포는 배 */
+  tune(key, tempo) { this.key = key; this.tempo = tempo; if (!this.wasm) this.arm(); this.send({ tune: { key, tempo } }); this.say("move"); }
   set(params) { this.params = params; this.send({ set: params }); }
 
   hear(m) {

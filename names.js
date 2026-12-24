@@ -9,6 +9,15 @@ export const natural = (a, b) => a.localeCompare(b, "ko", { numeric: true, sensi
 export const isZip = name => /\.zip$/i.test(name);
 export const isAudio = name => AUDIO.test(name) && !name.split("/").at(-1).startsWith("._") && !name.startsWith("__MACOSX/");
 
+/* 키를 바꿔도 그대로 둘 트랙: 드럼과 클릭은 음을 옮기면 소리만 나빠짐.
+   '드럼+베이스'처럼 다른 것이 섞였을 수 있으면 아님. 이름의 낱말이 모두 아래에 있을 때만 */
+const DRUM = new Set("드럼 드럼스 퍼커션 클릭 메트로놈 킥 스네어 drum kick snare hat hihat tom cymbal ride crash overhead perc percussion click metronome shaker tambourine cajon".split(" "));
+const ALSO = new Set("hi top bottom left right l r in out room oh kit stereo mono main floor rack live acoustic electronic electric e".split(" "));
+export function keepsKey(name) {
+  const words = name.toLowerCase().replace(/bass drum/g, "kick").split(/\P{L}+/u).filter(Boolean).map(w => DRUM.has(w) || ALSO.has(w) ? w : w.replace(/s$/, ""));
+  return words.some(w => DRUM.has(w)) && words.every(w => DRUM.has(w) || ALSO.has(w));
+}
+
 const groupBy = (list, key) => { const map = new Map(); for (const x of list) { const k = key(x); map.has(k) ? map.get(k).push(x) : map.set(k, [x]); } return [...map.values()]; };
 
 /* files: [{ path, ... }] → [{ title, tracks: [{ name, file }], dropped: [이름] }] */

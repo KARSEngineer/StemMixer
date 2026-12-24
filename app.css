@@ -42,13 +42,25 @@ button { cursor: pointer; touch-action: manipulation; }
 .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--soft); flex: none; }
 
 /* 믹스 고르기 */
-.mixes { padding: 6px 0 9px; min-width: 0; }
-.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px var(--side); }
+.mixes { padding: 6px var(--side) 9px 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px 4px 3px var(--side); flex: 1; min-width: 0; }
 .chips::-webkit-scrollbar { display: none; }
 .chip { height: 40px; padding: 0 12px; border-radius: 10px; background: var(--chip); font-size: 13.5px; font-weight: 600; white-space: nowrap; flex: none; }
 .chip[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 .chip.add { background: none; border: 1px dashed color-mix(in srgb, var(--soft) 60%, transparent); color: var(--soft); }
 .chip.name { width: 108px; border: 1.5px solid var(--ink); background: var(--bg); user-select: text; -webkit-user-select: text; }
+
+#tunego { font-variant-numeric: tabular-nums; } #tunego[aria-pressed=true] { background: var(--on); color: var(--ink); } #tunego[aria-expanded=true] { box-shadow: inset 0 0 0 1.5px var(--soft); }
+
+/* 키와 템포 */
+.app.tuning { grid-template-rows: auto auto auto 1fr auto; }
+.tune { padding: 0 var(--side) 12px; display: grid; gap: 8px; }
+.dial { display: flex; align-items: center; gap: 6px; min-width: 0; } .dial > span { width: 32px; flex: none; font-size: 13.5px; font-weight: 600; color: var(--soft); }
+.dial > button:not(.small) { width: 48px; height: 44px; border-radius: 11px; background: var(--chip); font-size: 21px; font-weight: 600; flex: none; } .dial button:disabled { opacity: .4; }
+.dial output { width: 48px; text-align: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dial .small { height: 44px; margin-left: auto; }
+.dial .slide { flex: 1; min-width: 0; height: 44px; display: grid; place-items: center; } .dial .slide > b { position: relative; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dial .in { background: var(--on); } .dial .slide::after { content: ""; position: absolute; left: 50%; top: 0; width: 1.5px; height: 7px; background: var(--soft); opacity: .6; }
 
 /* 트랙: 막대 하나가 이름, 볼륨, 지금 나는 소리 */
 .tracks { overflow-y: auto; padding: 0 var(--side) 8px; display: flex; flex-direction: column; gap: 7px; scrollbar-width: none; }
@@ -88,7 +100,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .wide .app { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
 .wide .head { padding: 0 0 0 var(--side); max-width: 310px; } .wide .song h1 { font-size: 16px; }
 .wide .p16go { margin-left: 6px; }
-.wide .mixes { padding: 7px 0; } .wide .chips { padding-left: 12px; }
+.wide .mixes { padding: 7px var(--side) 7px 0; } .wide .app.tuning { grid-template-rows: auto auto 1fr auto; } .wide .tune { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; padding-bottom: 7px; } .wide .dial > button:not(.small), .wide .dial .slide, .wide .dial .small { height: 40px; } .wide .chips { padding-left: 12px; }
 .wide .tracks.few { grid-template-columns: minmax(0, 1fr); }
 .wide .tracks { display: grid; align-content: start; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; padding-top: 4px; align-items: start; }
 .wide .play { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) 84px; align-items: center; gap: 12px; padding-top: 5px; }

@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 const make = (tag, cls = "", text = "") => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
 const store = new Store(), player = new Player(store);
 let songs = [], song = null;                       // song.mix: 이 곡의 지금 믹스, 저장한 믹스, 반복 구간
-let tracks = [], mix = "same", custom = null, saved = [], loop = { on: false, a: null, b: null }, length = 0;
+let tracks = [], mix = "same", custom = null, saved = [], loop = { on: false, a: null, b: null }, tone = { key: 0, tempo: 1 }, length = 0;
 let naming = false, openAt = -1, shown = null, rows = [];
 
 /* 막대 위치(0~1)와 dB: 4분의 3이 0dB, 끝이 +12dB */
@@ -31,12 +31,12 @@ function mixed() { listen(); paint(); keep(); }
 function listen() { if (!host.open) player.set({ tracks: tracks.map(t => strip(t, heard(t))), main: { l: 1, r: 1 }, limit: .97, out: 1 }); }
 let later = 0;
 function keep() { clearTimeout(later); later = setTimeout(keepNow, 300); }
-function keepNow() { clearTimeout(later); if (!song) return; song.mix = { tracks: copy(tracks), id: mix, custom, saved, loop: { ...loop } }; saveSong(song).catch(() => {}); }
+function keepNow() { clearTimeout(later); if (!song) return; song.mix = { tracks: copy(tracks), id: mix, custom, saved, loop: { ...loop }, ...tone }; saveSong(song).catch(() => {}); }
 
-function makeSlide({ cls = "", label, get, set, reset, text, tap }) {
+function makeSlide({ cls = "", label, get, set, reset, text, tap, done = changed }) {
   const el = make("div", `slide ${cls}`); el.tabIndex = 0; el.setAttribute("role", "slider"); el.setAttribute("aria-label", label); el.setAttribute("aria-valuemin", 0); el.setAttribute("aria-valuemax", 100);
   const center = reset === .5, fill = make("div", "in"); el.append(fill);
-  const move = x => { set(Math.max(0, Math.min(1, x))); changed(); };
+  const move = x => { set(Math.max(0, Math.min(1, x))); done(); };
   let from = null, lastTap = 0;
   el.addEventListener("pointerdown", e => { from = { x: e.clientX, v: get(), moved: false }; el.setPointerCapture(e.pointerId); });
   el.addEventListener("pointermove", e => {
@@ -123,6 +123,29 @@ function paintChips() {
   if (on && shown !== mix) { box.scrollLeft = Math.max(0, last.offsetLeft + last.offsetWidth - box.offsetLeft - box.clientWidth + 16); shown = mix; }
 }
 
+/* ---- 키와 템포: 곡마다 따로 ---- */
+const KEYS = 12, SLOW = .5, FAST = 1.5, signed = n => `${n > 0 ? "+" : ""}${n}`, percent = () => `${Math.round(tone.tempo * 100)}%`;
+const tempo = makeSlide({ label: "템포", reset: .5, get: () => tone.tempo - SLOW, set: x => setTone({ tempo: SLOW + x }), text: percent, done: () => {} }); tempo.append(make("b")); $("slower").after(tempo);
+function setTone({ key = tone.key, tempo = tone.tempo }) {
+  tone = { key: Math.max(-KEYS, Math.min(KEYS, key)), tempo: Math.max(SLOW, Math.min(FAST, Math.round(tempo * 100) / 100)) }; player.tune(tone.key, tone.tempo); paintTone(); keep();
+}
+function paintTone() {
+  const { key } = tone, off = player.tunable === false, now = [key && `키 ${signed(key)}`, tone.tempo !== 1 && percent()].filter(Boolean), open = !$("tune").hidden;
+  $("tunego").textContent = now.join(" · ") || "키·템포"; $("tunego").setAttribute("aria-pressed", now.length > 0); $("tunego").setAttribute("aria-expanded", open);
+  $("keynow").textContent = signed(key); tempo.paint(); tempo.lastChild.textContent = percent();
+  $("keydown").disabled = off || key === -KEYS; $("keyup").disabled = off || key === KEYS; $("slower").disabled = off || tone.tempo === SLOW; $("faster").disabled = off || tone.tempo === FAST; $("tunereset").disabled = !now.length;
+}
+function showTune(on) { $("tune").hidden = !on; $("app").classList.toggle("tuning", on); localStorage.tune = on ? 1 : ""; paintTone(); sizeRows(); }
+$("tunego").onclick = () => { showTune($("tune").hidden); if (player.tunable === false) toast("이 기기에서는 키와 템포를 바꿀 수 없어요. 브라우저를 최신 버전으로 업데이트해 보세요."); };
+$("tunereset").onclick = () => setTone({ key: 0, tempo: 1 });
+player.addEventListener("engine", () => paintTone());
+/* 누르고 있으면 이어서 바뀜 */
+for (const [id, act] of [["keydown", () => setTone({ key: tone.key - 1 })], ["keyup", () => setTone({ key: tone.key + 1 })], ["slower", () => setTone({ tempo: tone.tempo - .01 })], ["faster", () => setTone({ tempo: tone.tempo + .01 })]]) {
+  let wait = 0, ran = false; const b = $(id), stop = () => clearTimeout(wait), more = () => { ran = true; act(); if (!b.disabled) wait = setTimeout(more, 110); };
+  b.onpointerdown = () => { stop(); ran = false; wait = setTimeout(more, 450); }; for (const type of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(type, stop);
+  b.oncontextmenu = e => e.preventDefault(); b.onclick = () => { stop(); if (!ran) act(); ran = false; };
+}
+
 /* ---- 화면 그리기 ---- */
 const PAUSE = '<svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="3.5" width="5" height="17" rx="1.2"/><rect x="14" y="3.5" width="5" height="17" rx="1.2"/></svg>';
 const PLAY = '<svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor"><path d="M7 3.9v16.2a1 1 0 0 0 1.5.86l13.4-8.1a1 1 0 0 0 0-1.72L8.5 3.04A1 1 0 0 0 7 3.9Z"/></svg>';
@@ -191,7 +214,7 @@ function played() { paint(); awake(); outside(); }
 const session = navigator.mediaSession; let telling = 0;
 function outside() {
   if (!session) return; session.playbackState = !song ? "none" : player.playing ? "playing" : "paused";
-  clearTimeout(telling); telling = setTimeout(() => { try { session.setPositionState(song ? { duration: length, playbackRate: 1, position: Math.max(0, Math.min(length, player.time)) } : undefined); } catch { /* 이 브라우저에는 없음 */ } }, 150);
+  clearTimeout(telling); telling = setTimeout(() => { try { session.setPositionState(song ? { duration: length, playbackRate: tone.tempo, position: Math.max(0, Math.min(length, player.time)) } : undefined); } catch { /* 이 브라우저에는 없음 */ } }, 150);
 }
 player.addEventListener("move", outside);
 const go = s => { if (song) { player.seek(s); draw(); } };
@@ -242,16 +265,16 @@ if (session) for (const [name, act] of [["play", () => play(true)], ["pause", ()
 /* on: 바로 재생. 열었으면 true */
 async function openSong(next, on = false) {
   if (song) keepNow();
-  try { await player.open(next, on); } catch (e) {
+  try { await player.open(next, on, next.mix); } catch (e) {
     if (player.song !== next) return false; song = null; player.close(); showList("songs"); if (e.name === "NotFoundError") { delete next.source; delete next.from; saveSong(next); }
     toast(e.name === "NotFoundError" ? "저장해 둔 소리가 없어졌어요. 파일을 다시 열어 주세요." : e.name === "NoModificationAllowedError" ? "다른 창에서 이 곡을 열고 있어요. 그 창을 닫고 다시 눌러 주세요." : `곡을 열지 못했어요. ${e.message}`); return false;
   }
   if (player.song !== next) return false; // 그사이 다른 곡을 누름
   song = next; length = song.frames / RATE; const m = song.mix;
-  tracks = song.names.map((name, i) => ({ ...fresh(name), ...m?.tracks[i], name })); mix = m?.id ?? "same"; custom = m?.custom ?? null; saved = m?.saved ?? []; loop = m?.loop ? { ...m.loop } : { on: false, a: null, b: null };
+  tracks = song.names.map((name, i) => ({ ...fresh(name), ...m?.tracks[i], name })); mix = m?.id ?? "same"; custom = m?.custom ?? null; saved = m?.saved ?? []; loop = m?.loop ? { ...m.loop } : { on: false, a: null, b: null }; tone = { key: m?.key ?? 0, tempo: m?.tempo ?? 1 };
   naming = false; openAt = -1; shown = null; localStorage.last = song.id; $("title").textContent = song.title;
   if (host.open) showP16(true); else $("app").style.visibility = "";
-  buildTracks(); listen(); player.setLoop(loop.on ? loop : null); if (on && player.playing) player.play(); played(); where(); refresh(); return true;
+  buildTracks(); paintTone(); listen(); player.setLoop(loop.on ? loop : null); if (on && player.playing) player.play(); played(); where(); refresh(); return true;
 }
 async function playFrom(id, s) { setQueue(id); if (s === song ? (player.playing || play(true), true) : await openSong(s, true)) hideList(); }
 
@@ -579,7 +602,7 @@ $("p16go").onclick = () => showP16(true);
 /* ---- 시작 ---- */
 if (localStorage.dark) setTheme(true);
 async function begin() {
-  layout();
+  showTune(!!localStorage.tune); layout();
   if (!isSecureContext || !window.AudioWorkletNode || !navigator.storage?.getDirectory) { $("app").style.visibility = "hidden"; $("openfile").disabled = true; return hint("이 브라우저에서는 쓸 수 없어요. iPhone은 iOS 17 이상의 Safari, Android와 PC는 최신 Chrome에서 열어 주세요.", true); }
   songs = (await allSongs()).sort((a, b) => a.added - b.added); if (!listOf(queue)) queue = ""; showList("songs");
   await player.start(); requestAnimationFrame(frame);
