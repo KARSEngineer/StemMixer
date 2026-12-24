@@ -1,0 +1,59 @@
+/* 고른 파일들을 곡과 트랙으로 나눔. StemSplitter가 내보낸 "곡 이름 - 파트"를 알아보고, 다른 멀티트랙은 파일 이름을 트랙 이름으로 씀. */
+export const MAX_TRACKS = 16;
+const PARTS = { vocals: "보컬", drums: "드럼", bass: "베이스", guitar: "기타", piano: "피아노", other6: "나머지", other4: "나머지", other: "나머지", mr: "MR" };
+const ORDER = Object.keys(PARTS);
+const AUDIO = /\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff|caf|mp4|webm)$/i;
+const STEM = new RegExp(`^(.+?)\\s+-\\s+(${ORDER.join("|")})(?:\\s*\\(\\d+\\))?$`, "i");
+
+export const natural = (a, b) => a.localeCompare(b, "ko", { numeric: true, sensitivity: "base" });
+export const isZip = name => /\.zip$/i.test(name);
+export const isAudio = name => AUDIO.test(name) && !name.split("/").at(-1).startsWith("._") && !name.startsWith("__MACOSX/");
+
+const groupBy = (list, key) => { const map = new Map(); for (const x of list) { const k = key(x); map.has(k) ? map.get(k).push(x) : map.set(k, [x]); } return [...map.values()]; };
+
+/* files: [{ path, ... }] → [{ title, tracks: [{ name, file }], dropped: [이름] }] */
+export function songsIn(files, fallback = "") {
+  const read = files.filter(f => isAudio(f.path)).map(file => {
+    const path = file.path.normalize("NFC").replaceAll("\\", "/"), cut = path.lastIndexOf("/"), base = path.slice(cut + 1).replace(/\.[^.]+$/, "").trim(), m = STEM.exec(base);
+    return { file, base, dir: cut < 0 ? "" : path.slice(0, cut), song: m?.[1], part: m?.[2].toLowerCase() };
+  });
+  return groupBy(read, f => f.dir).flatMap(inFolder => {
+    const stems = groupBy(inFolder.filter(f => f.part), f => f.song.toLowerCase()), rest = [];
+    for (const f of inFolder.filter(f => !f.part)) {
+      const mine = stems.find(s => f.base.toLowerCase().startsWith(`${s[0].song.toLowerCase()} - `));
+      mine ? mine.push(f) : rest.push(f);
+    }
+    const name = inFolder[0].dir.split("/").at(-1) || fallback;
+    return [...stems.map(s => ({ title: s[0].song, tracks: named(s, s[0].song) })), ...others(rest, name)];
+  }).map(withoutOverlap).sort((a, b) => natural(a.title, b.title));
+}
+
+/* 파트 이름을 모르는 파일들: "곡 - 트랙" 꼴로 여러 곡이면 나누고, 아니면 모두 한 곡 */
+function others(files, folder) {
+  if (!files.length) return [];
+  const byPrefix = groupBy(files, f => f.base.includes(" - ") ? f.base.slice(0, f.base.indexOf(" - ")) : "");
+  if (byPrefix.length > 1 && byPrefix.every(g => g.length > 1 && g[0].base.includes(" - "))) return byPrefix.flatMap(g => others(g, ""));
+  if (files.length === 1) return [{ title: files[0].base, tracks: [{ name: files[0].base, file: files[0].file }] }];
+  const start = shared(files.map(f => f.base)), title = folder || start.replace(/[\s\-_.]+$/, "") || `${files.map(f => f.base).sort(natural)[0]} 외 ${files.length - 1}개`;
+  return [{ title, tracks: named(files, "", start) }];
+}
+/* 모두에게 똑같은 앞부분. 낱말 중간에서 자르지 않음 */
+function shared(names) {
+  let n = 0; while (n < names[0].length && names.every(x => x[n] === names[0][n])) n++;
+  const cut = /^.*(?: - |_)/.exec(names[0].slice(0, n)); return cut ? cut[0] : "";
+}
+function named(files, song, start = "") {
+  const rank = f => f.part ? ORDER.indexOf(f.part) : 99;
+  const list = [...files].sort((a, b) => rank(a) - rank(b) || natural(a.base, b.base));
+  const numbered = list.length > 1 && list.every(f => f.part || /^\d+[\s._-]+\D/.test(f.base.slice(start.length)));
+  return list.map(f => {
+    const own = song ? f.base.slice(song.length + 3) : f.base.slice(start.length);
+    return { name: f.part ? PARTS[f.part] : (numbered ? own.replace(/^\d+[\s._-]+/, "") : own) || f.base, part: f.part, file: f.file };
+  });
+}
+/* 다른 파트를 더한 파일(MR, Other4)을 그 파트들과 함께 틀면 소리가 겹치므로 뺌 */
+function withoutOverlap(song) {
+  const has = new Set(song.tracks.map(t => t.part)), some = (...p) => p.some(x => has.has(x));
+  const extra = t => t.part === "mr" && some("drums", "bass", "guitar", "piano", "other6", "other4", "other") || t.part === "other4" && some("guitar", "piano", "other6");
+  return { title: song.title, dropped: song.tracks.filter(extra).map(t => t.part === "mr" ? "MR" : "Other4"), tracks: song.tracks.filter(t => !extra(t)).map(({ name, file }) => ({ name, file })) };
+}

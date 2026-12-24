@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>P16 연습</title>
+<style>
+:root {
+  --page: #DFE1E4; --strip: #F4F5F6; --strip-line: #D3D7DC; --ink: #1E2226; --soft: #59626C;
+  --panel: #4C5157; --print: #F1F2F3; --rule: #868C93; --dim: #A9AEB4;
+  --btn-a: #FAFAFB; --btn-b: #DADDE1; --btn-edge: #2F3338; --btn-off: #8A9097;
+  --knob-a: #F7F8F9; --knob-b: #CBD0D5; --knob-ink: #24282D;
+  --led-off: #6E747B; --led-in: #B9BEC4; --red: #C8483F; --green: #4F9A66; --lamp: #E3C07F;
+  --wave: #B3BAC2; --wave-past: #4C555F; --loop: rgb(176 126 40 / .2); --loop-edge: #AD7C2A;
+}
+.dark {
+  --page: #050506; --strip: #161618; --strip-line: #303035; --ink: #DEDEE1; --soft: #9C9CA3;
+  --panel: #232428; --print: #D6D6DA; --rule: #55575E; --dim: #84868D;
+  --btn-a: #52545B; --btn-b: #3B3D43; --btn-edge: #0D0D0F; --btn-off: #2C2D32;
+  --knob-a: #5A5C63; --knob-b: #35373C; --knob-ink: #F0F0F2;
+  --led-off: #43454B; --led-in: #26272B; --red: #D4685F; --green: #6FA97F; --lamp: #D3AE69;
+  --wave: #4B4B53; --wave-past: #B4B4BA; --loop: rgb(211 174 105 / .2); --loop-edge: #D3AE69;
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  font: 14px/1.35 -apple-system, "Apple SD Gothic Neo", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif;
+  background: var(--strip); color: var(--ink); height: 100%; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+
+html { height: 100%; }
+.phone {
+  --side: 50px; --w: 844px; --h: 390px;
+  width: var(--w); height: var(--h); overflow: hidden; transform-origin: 0 0; position: relative; background: var(--strip); -webkit-touch-callout: none;
+  display: grid; grid-template-rows: 54px 1fr 50px; user-select: none; -webkit-user-select: none;
+}
+/* 위 띠: 실제 기기에는 없는 곡과 재생 */
+.bar { padding: 0 var(--side); display: flex; align-items: center; gap: 4px; }
+.bar .ic { width: 40px; height: 44px; display: grid; place-items: center; border-radius: 9px; color: var(--ink); flex: none; }
+.bar .ic.soft { color: var(--soft); }
+.bar h1 { font-size: 14.5px; font-weight: 650;  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 8px; flex: none; }
+.small .bar h1 { max-width: 78px; }
+.line { flex: 1; min-width: 0; height: 40px; position: relative; touch-action: none; cursor: pointer; }
+.line canvas { width: 100%; height: 100%; display: block; }
+.time { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--soft); width: 38px; text-align: right; line-height: 1.3; flex: none; }
+.time b { display: block; color: var(--ink); font-weight: 650; }
+.go { width: 46px; height: 42px; border-radius: 10px; background: var(--ink); color: var(--strip); display: grid; place-items: center; flex: none; }
+.ab { min-width: 52px; height: 38px; border-radius: 9px; border: 1px solid var(--strip-line); font-size: 12px; font-weight: 650; flex: none; padding: 0 7px; line-height: 1.15; }
+.ab[aria-pressed=true] { background: var(--lamp); border-color: transparent; color: #241B0A; }
+.learn { height: 38px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--strip-line); font-size: 12.5px; font-weight: 600; flex: none; margin-left: 4px; }
+.tip { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: var(--lamp); color: #241B0A; border-radius: 9px; padding: 0 6px 0 12px; height: 44px; font-size: 13px; line-height: 1.3; font-weight: 550; }
+.tip p { flex: 1; min-width: 0; } .tip p b { font-weight: 750; }
+.tip button { height: 34px; padding: 0 10px; border-radius: 7px; background: rgb(255 255 255 / .45); font-size: 12.5px; font-weight: 650; flex: none; }
+[hidden] { display: none !important; }
+
+/* 조작판: 실제 기기와 같은 자리 */
+.panel { background: var(--panel); color: var(--print); padding: 9px var(--side) 8px; display: grid; grid-template-rows: 1fr 1.12fr auto; gap: 5px; min-height: 0; }
+.row { display: flex; gap: 22px; min-height: 0; } .small .row { gap: 14px; }
+.group { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.group > h2 { font-size: 10px; font-weight: 600; letter-spacing: .09em; display: flex; align-items: center; gap: 8px; line-height: 1.2; white-space: nowrap; }
+.group > h2::before, .group > h2::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+.group > div { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; }
+.left { width: 202px; flex: none; } .small .left { width: 176px; }
+.btn { display: grid; justify-items: center; gap: 4px; font-size: 9.5px; font-weight: 600; letter-spacing: .05em; padding: 3px 0; }
+.cap {
+  width: 44px; height: 34px; border-radius: 7px; background: linear-gradient(var(--btn-a), var(--btn-b)); display: grid; justify-items: center; align-content: start; padding-top: 6px;
+  box-shadow: 0 0 0 1px var(--btn-edge), 0 3px 0 0 var(--btn-edge);
+}
+.small .cap { width: 38px; }
+.btn:active .cap, .ch:active .cap { transform: translateY(2px); box-shadow: 0 0 0 1px var(--btn-edge), 0 1px 0 0 var(--btn-edge); }
+.cap i { width: 20px; height: 5px; border-radius: 3px; background: var(--led-in); }
+.lit .cap i { background: var(--red); } .sig .cap i { background: var(--green); }
+.blink .cap i { background: var(--red); animation: blink .7s steps(2, jump-none) infinite; }
+@keyframes blink { 50% { background: var(--led-in); } }
+@media (prefers-reduced-motion: reduce) { .blink .cap i { animation: none; outline: 1px solid var(--red); outline-offset: 2px; background: var(--led-in); } }
+
+.knob { display: grid; justify-items: center; touch-action: none; cursor: ns-resize; border-radius: 10px; font-size: 9.5px; font-weight: 600; letter-spacing: .05em; line-height: 1.2; }
+.knob svg { width: 52px; height: 48px; display: block; overflow: visible; } .small .knob svg { width: 46px; }
+.knob output { font-size: 10.5px; font-weight: 600; letter-spacing: 0; color: var(--lamp); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.knob.mid svg { width: 62px; height: 62px; } .knob.big svg { width: 78px; height: 76px; }
+.small .knob.mid svg { width: 54px; } .small .knob.big svg { width: 70px; }
+.grip { fill: none; stroke: var(--btn-edge); } .ptr { stroke: var(--knob-ink); stroke-linecap: round; } .mark { fill: var(--print); }
+.eq { flex: 1; } .out { width: 148px; flex: none; } .small .out { width: 112px; }
+.eq > div { padding: 0 6px; } .out > div { justify-content: space-around !important; }
+.pan { flex: 1; } .vol { flex: 1.25; }
+.pan > div, .vol > div { justify-content: center !important; gap: 12px; }
+.show { display: grid; justify-items: center; } .show svg { display: block; width: 104px; height: 46px; } .vol .show svg { width: 148px; height: 58px; }
+.small .show svg { width: 84px; } .small .vol .show svg { width: 116px; }
+.show output { font-size: 12.5px; font-weight: 650; color: var(--lamp); font-variant-numeric: tabular-nums; }
+.vol .show output { font-size: 15px; }
+.led { fill: var(--led-off); } .led.on { fill: var(--lamp); }
+
+.chs { display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 12px; } .small .chs { column-gap: 8px; }
+.chs > div, .names > div { display: grid; grid-template-columns: repeat(4, 1fr); }
+.ch { display: grid; justify-items: center; gap: 3px; font-size: 11px; font-weight: 600; line-height: 1.2; padding: 1px 0 6px; font-variant-numeric: tabular-nums; }
+.ch .cap { width: 38px; height: 36px; } .small .ch .cap { width: 34px; }
+.ch.none { color: var(--dim); } .ch.none .cap { background: var(--btn-off); opacity: .6; } .ch.none .cap i { background: none; }
+
+/* 아래 띠: 테이프에 이름을 적어 붙이는 자리 */
+.names { padding: 0 var(--side); display: grid; grid-template-columns: repeat(4, 1fr); column-gap: 12px; align-items: start; padding-top: 5px; }
+.small .names { column-gap: 8px; }
+.nm { height: 32px; font-size: 11px; line-height: 1.2; font-weight: 600; text-align: center; padding: 0 2px; display: grid; place-items: center; overflow: hidden; border-left: 1px solid var(--strip-line); color: var(--ink); position: relative; }
+.nm:last-child { border-right: 1px solid var(--strip-line); }
+.nm span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.nm.sel { background: var(--ink); color: var(--strip); }
+.nm.off { color: var(--soft); text-decoration: line-through; font-weight: 500; }
+.nm.sel.off { color: var(--strip); }
+.nm.free { color: var(--soft); font-weight: 400; }
+.nm.link { border-left-style: dotted; background: color-mix(in srgb, var(--lamp) 40%, transparent); } .nm.link.sel { background: var(--ink); }
+
+.point { position: relative; }
+.point::after { content: ""; position: absolute; inset: -4px; border: 2.5px solid var(--lamp); border-radius: 12px; pointer-events: none; animation: ring 1.1s ease-in-out infinite; }
+@keyframes ring { 50% { opacity: .25; } }
+</style>
+</head>
+<body>
+<main class="phone" id="phone">
+  <section class="bar">
+    <button class="ic soft" id="leave" aria-label="P16 연습 나가기"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button>
+    <h1>P16 연습</h1>
+    <div class="line" id="line"><canvas id="wave"></canvas></div>
+    <div class="tip" id="tip" hidden><p id="tiptext"></p><button id="tipnext"></button></div>
+    <div class="time" id="time"></div>
+    <button class="ic" id="back" aria-label="5초 뒤로"><svg width="27" height="27" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8.2A10 10 0 1 1 5 16"/><path d="M9.6 3.6 8.8 8.5l4.9.8"/><text x="15.2" y="19.8" font-size="10.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">5</text></svg></button>
+    <button class="go" id="go"></button>
+    <button class="ic" id="fwd" aria-label="5초 앞으로"><svg width="27" height="27" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8.2A10 10 0 1 0 25 16"/><path d="m20.4 3.6.8 4.9-4.9.8"/><text x="14.8" y="19.8" font-size="10.5" font-weight="700" text-anchor="middle" fill="currentColor" stroke="none">5</text></svg></button>
+    <button class="ab" id="loop"></button>
+    <button class="learn" id="learn">사용법</button>
+  </section>
+  <section class="panel">
+    <div class="row">
+      <div class="group left"><h2>SETUP</h2><div id="setup"></div></div>
+      <div class="group eq"><h2>EQUALIZER</h2><div id="eq"></div></div>
+      <div class="group out"><h2>OUTPUT</h2><div id="out"></div></div>
+    </div>
+    <div class="row">
+      <div class="group left"><div id="state"></div></div>
+      <div class="group pan"><h2>PAN/BAL</h2><div id="pan"><div class="show"><svg viewBox="0 0 104 46" id="panleds"></svg><output id="pantext"></output></div></div></div>
+      <div class="group vol"><h2>VOLUME</h2><div id="vol"><div class="show"><svg viewBox="0 0 148 58" id="volleds"></svg><output id="voltext"></output></div></div></div>
+    </div>
+    <div class="group"><h2 style="margin-bottom:4px">CHANNEL SELECT</h2><div class="chs" id="chs" style="display:grid"></div></div>
+  </section>
+  <section class="names" id="names" aria-label="채널 이름"></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const host = parent.p16host, { player } = host, song = host.song, LENGTH = song.frames / host.RATE;
+let tracks, main, output, sel, mode, armed, group, presets, loop = host.loop.on ? { state: 2, a: host.loop.a, b: host.loop.b } : { state: 0, a: 0, b: 0 };
+const fresh = name => ({ name, vol: 0, pan: 0, low: 0, mid: 0, freq: 1000, high: 0, mute: false, solo: false, linked: false, level: 0 });
+
+/* 노브 위치(0~1)와 dB: 4분의 3쯤이 0dB, 끝이 +12dB */
+const toDb = x => x <= 0 ? -Infinity : x < .75 ? -48 * (1 - x / .75) ** 1.35 : (x - .75) / .25 * 12;
+const fromDb = d => d === -Infinity ? 0 : d >= 0 ? .75 + Math.min(d, 12) / 12 * .25 : Math.max(0, .75 * (1 - (-d / 48) ** (1 / 1.35)));
+const dbText = d => d === -Infinity || d < -47 ? "-∞ dB" : `${d > .05 ? "+" : ""}${(Math.abs(d) < .05 ? 0 : d).toFixed(1)} dB`;
+const eq = key => ({ get: c => (c[key] + 12) / 24, set: (c, x) => c[key] = Math.round(x * 48 - 24) / 2, reset: .5, text: c => `${c[key] > 0 ? "+" : ""}${c[key]} dB` });
+const CONTROLS = {
+  BASS: eq("low"), MID: eq("mid"), TREBLE: eq("high"),
+  FREQ: { get: c => Math.log(c.freq / 100) / Math.log(100), set: (c, x) => c.freq = 100 * 100 ** x, reset: .5, text: c => c.freq < 1000 ? `${Math.round(c.freq / 10) * 10} Hz` : `${(c.freq / 1000).toFixed(1)} kHz` },
+  LIMITER: { own: 1, get: () => output.limit, set: (_, x) => output.limit = x, reset: 1, text: () => output.limit > .98 ? "끔" : `${Math.round(output.limit * 24 - 24)} dB` },
+  LEVEL: { own: 1, get: () => output.level, set: (_, x) => output.level = x, reset: .75, text: () => dbText(toDb(output.level)) },
+  "PAN/BAL": { get: c => (c.pan + 1) / 2, set: (c, x) => c.pan = x * 2 - 1, reset: .5, text: c => Math.abs(c.pan) < .03 ? "가운데" : `${c.pan < 0 ? "왼쪽" : "오른쪽"} ${Math.round(Math.abs(c.pan) * 100)}` },
+  VOLUME: { get: c => fromDb(c.vol), set: (c, x) => c.vol = toDb(x), reset: .75, text: c => dbText(c.vol) },
+};
+const channel = () => sel < 0 ? main : tracks[sel];
+const partner = i => i % 2 ? i - 1 : i + 1;
+const chosen = i => i === sel || (tracks[i]?.linked && partner(i) === sel);
+const inGroup = () => sel >= 0 && group.has(sel) && mode !== "group";
+const heard = t => !t.mute && !main.mute && (t.solo || !tracks.some(o => o.solo));
+
+/* 실제 P16처럼 채널 → MAIN → 리미터 → LEVEL 순서로 */
+function listen() {
+  player.set({ tracks: tracks.map(t => host.strip(t, heard(t))), main: host.strip(main, !main.mute), limit: output.limit > .98 ? .97 : 10 ** ((output.limit * 24 - 24) / 20), out: output.level <= 0 ? 0 : 10 ** (toDb(output.level) / 20) });
+  if (!lesson) host.save({ tracks, main, output, presets, group: [...group], sel });
+}
+
+const knobs = [];
+function makeKnob(name, size = "") {
+  const c = CONTROLS[name], el = document.createElement("div"), r = 36;
+  el.className = "knob " + size; el.tabIndex = 0; el.dataset.name = name;
+  el.setAttribute("role", "slider"); el.setAttribute("aria-label", name);
+  const marks = [-135, 0, 135].map(a => { const q = (a - 90) * Math.PI / 180; return `<circle class="mark" cx="${50 + 47 * Math.cos(q)}" cy="${50 + 47 * Math.sin(q)}" r="${size ? 2 : 2.6}"/>`; }).join("");
+  el.innerHTML = `<svg viewBox="0 0 100 94"><defs><linearGradient id="k${knobs.length}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--knob-a)"/><stop offset="1" style="stop-color:var(--knob-b)"/></linearGradient></defs>
+    ${marks}<circle cx="50" cy="51.5" r="${r + 3}" fill="var(--btn-edge)" opacity=".55"/><g class="turn"><circle cx="50" cy="50" r="${r}" fill="var(--knob-b)"/><circle class="grip" cx="50" cy="50" r="${r - 1.5}" stroke-width="4" stroke-dasharray="1.6 4" opacity=".5"/></g>
+    <circle cx="50" cy="50" r="${r - 6}" fill="url(#k${knobs.length})"/><line class="ptr turn" x1="50" x2="50" y1="${50 - r + 2}" y2="${50 - r + 19}" stroke-width="${size ? 4.5 : 6}"/></svg>${size ? "" : `<span>${name}</span><output></output>`}`;
+  const move = x => {
+    x = Math.max(0, Math.min(1, x));
+    const ch = channel(), before = ch.vol;
+    c.set(ch, x);
+    if (!c.own && sel >= 0) {
+      if (ch.linked) c.set(tracks[partner(sel)], x);
+      if (name === "VOLUME" && inGroup() && isFinite(before) && isFinite(ch.vol))
+        for (const i of group) if (!chosen(i)) tracks[i].vol = Math.max(-47, Math.min(12, tracks[i].vol + ch.vol - before));
+    }
+    touched = name; paint();
+  };
+  let from = null, lastTap = 0;
+  el.addEventListener("pointerdown", e => {
+    el.setPointerCapture(e.pointerId);
+    if (e.timeStamp - lastTap < 320) { move(c.reset); lastTap = 0; from = null; return; }
+    lastTap = e.timeStamp; from = { x: e.clientX, y: e.clientY, v: c.get(channel()) };
+  });
+  el.addEventListener("pointermove", e => {
+    if (!from) return;
+    const d = from.y - e.clientY + e.clientX - from.x;
+    if (Math.abs(d) < 3) return;
+    lastTap = 0; let v = from.v + d / 190; if (Math.abs(v - c.reset) < .018) v = c.reset; move(v);
+  });
+  for (const type of ["pointerup", "pointercancel"]) el.addEventListener(type, () => from = null);
+  el.addEventListener("keydown", e => {
+    const step = { ArrowUp: .02, ArrowRight: .02, ArrowDown: -.02, ArrowLeft: -.02 }[e.key];
+    if (step) { e.preventDefault(); move(c.get(channel()) + step); }
+  });
+  el.paint = () => {
+    const v = c.get(channel()), text = c.text(channel());
+    el.querySelectorAll(".turn").forEach(t => t.setAttribute("transform", `rotate(${-135 + 270 * v} 50 50)`));
+    const o = el.querySelector("output"); if (o) o.textContent = text;
+    el.setAttribute("aria-valuenow", Math.round(v * 100)); el.setAttribute("aria-valuetext", text);
+  };
+  knobs.push(el); return el;
+}
+$("eq").append(...["BASS", "MID", "FREQ", "TREBLE"].map(n => makeKnob(n)));
+$("out").append(makeKnob("LIMITER"), makeKnob("LEVEL"));
+$("pan").append(makeKnob("PAN/BAL", "mid"));
+$("vol").append(makeKnob("VOLUME", "big"));
+
+const buttons = {};
+function makeButton(name, press) {
+  const b = document.createElement("button"); b.className = "btn"; b.dataset.name = name;
+  b.innerHTML = `<span>${name}</span><span class="cap"><i></i></span>`; b.onclick = () => { press(); paint(); };
+  return buttons[name] = b;
+}
+const setMode = m => () => { mode = mode === m ? null : m; armed = null; };
+$("setup").append(...["LINK", "GROUP", "RECALL", "STORE"].map(n => makeButton(n, setMode(n.toLowerCase()))));
+const gap = document.createElement("span"); gap.style.flex = ".7";
+const each = (key) => () => { const c = channel(), on = !c[key]; c[key] = on; if (sel >= 0 && c.linked) tracks[partner(sel)][key] = on; if (sel >= 0 && inGroup()) group.forEach(i => tracks[i][key] = on); };
+$("state").append(makeButton("MAIN", () => { sel = -1; mode = null; }), gap, makeButton("SOLO", () => sel >= 0 && each("solo")()), makeButton("MUTE", each("mute")));
+
+const BUILT_IN = {
+  13: ["모두 똑같이", () => tracks.forEach(t => Object.assign(t, { vol: 0, mute: false, solo: false }))],
+  14: ["나만 크게", () => tracks.forEach((t, i) => Object.assign(t, { vol: chosen(i) ? 0 : -12, mute: false, solo: false }))],
+  15: ["나만 빼기", () => tracks.forEach((t, i) => Object.assign(t, { vol: 0, mute: chosen(i), solo: false }))],
+};
+function press(i) {
+  if (mode === "store") {
+    if (BUILT_IN[i]) return;
+    if (armed === i) { presets[i] = tracks.map(t => ({ ...t })); mode = armed = null; touched = "stored"; } else armed = i;
+  } else if (mode === "recall") {
+    if (BUILT_IN[i]) BUILT_IN[i][1](); else if (presets[i]) tracks = presets[i].map(t => ({ ...t })); else return;
+    mode = null; touched = "recalled";
+  } else if (!tracks[i]) return;
+  else if (mode === "link") { const p = partner(i); if (tracks[p]) tracks[i].linked = tracks[p].linked = !tracks[i].linked; }
+  else if (mode === "group") group.has(i) ? group.delete(i) : group.add(i);
+  else sel = i;
+  paint();
+}
+
+/* 배우기: 실제 기기에서 하는 순서 그대로 */
+let lesson = null, touched = null;
+const find = name => tracks.findIndex(t => t.name === name);
+const bassAt = () => find("베이스") < 0 ? tracks.length - 1 : find("베이스"), drumAt = () => find("드럼") >= 0 ? find("드럼") : bassAt() ? 0 : Math.min(1, tracks.length - 1);
+const safe = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), call = i => `<b>${i + 1}번(${safe(tracks[i].name)})</b>`, after = n => n === 0 && tracks.length < 2 ? 2 : n + 1;
+const LESSONS = [
+  { title: "내 소리 키우기", start: () => { sel = bassAt() ? 0 : -1; mode = null; tracks[bassAt()].vol = -10; }, steps: [
+    { say: () => `${call(bassAt())}을 누르세요. 고르면 빨간불이 켜져요.`, at: () => $("chs").querySelectorAll(".ch")[bassAt()], ok: () => sel === bassAt() },
+    { say: () => "<b>VOLUME</b>을 위로 끌어서 올려 보세요.", at: () => knobs.at(-1), ok: () => tracks[bassAt()].vol > -4 } ] },
+  { title: "여러 채널 묶기", start: () => { group = new Set(); mode = null; sel = 0; }, steps: [
+    { say: () => "<b>GROUP</b>을 누르세요. 불이 깜박여요.", at: () => buttons.GROUP, ok: () => mode === "group" },
+    { say: () => `함께 조절할 ${call(drumAt())}과 ${call(bassAt())}을 차례로 누르세요.`, at: () => $("chs").querySelectorAll(".ch")[group.has(drumAt()) ? bassAt() : drumAt()], ok: () => group.has(drumAt()) && group.has(bassAt()) },
+    { say: () => "<b>GROUP</b>을 한 번 더 눌러서 마치세요.", at: () => buttons.GROUP, ok: () => mode === null },
+    { say: () => `${call(drumAt())}을 고르고 VOLUME을 돌리면 둘이 같이 움직여요.`, at: () => sel === drumAt() ? knobs.at(-1) : $("chs").querySelectorAll(".ch")[drumAt()], ok: () => sel === drumAt() && touched === "VOLUME" } ] },
+  { title: "믹스 저장하기", start: () => { mode = null; presets = {}; }, steps: [
+    { say: () => "<b>STORE</b>를 누르세요. (실제 기기에서는 누른 채로 있어요)", at: () => buttons.STORE, ok: () => mode === "store" },
+    { say: () => "저장할 자리로 <b>1번</b>을 누르세요.", at: () => $("chs").querySelectorAll(".ch")[0], ok: () => armed === 0 },
+    { say: () => "<b>1번</b>을 한 번 더 누르면 저장돼요.", at: () => $("chs").querySelectorAll(".ch")[0], ok: () => !!presets[0] } ] },
+];
+let before = null;
+function learn(n) { before ??= { tracks: tracks.map(t => ({ ...t })), presets, group: new Set(group), sel }; lesson = { n, step: 0 }; touched = null; LESSONS[n].start(); paint(); }
+
+const HINT = {
+  link: "<b>LINK</b> 묶을 채널을 누르면 옆 채널과 한 쌍이 돼요.", group: "<b>GROUP</b> 함께 조절할 채널을 모두 누르세요.",
+  recall: "<b>RECALL</b> 불러올 번호를 누르세요.", store: "<b>STORE</b> 저장할 번호를 누르고, 한 번 더 누르세요.",
+};
+function paintTip() {
+  document.querySelectorAll(".point").forEach(e => e.classList.remove("point"));
+  let text = "", next = "";
+  if (lesson) {
+    const l = LESSONS[lesson.n];
+    while (lesson.step < l.steps.length && l.steps[lesson.step].ok()) { lesson.step++; touched = null; }
+    const s = l.steps[lesson.step];
+    if (s) { text = `<b>${l.title} ${lesson.step + 1}/${l.steps.length}</b><br>${s.say()}`; next = "그만"; s.at().classList.add("point"); }
+    else { const more = LESSONS[after(lesson.n)]; text = `<b>${l.title}</b> 끝! 실제 P16에서도 똑같이 하면 돼요.`; next = more ? `다음: ${more.title}` : "마치기"; }
+  } else if (mode) { text = HINT[mode]; next = "취소"; }
+  $("tip").hidden = !text; for (const id of ["line", "time", "back", "fwd", "loop"]) $(id).hidden = !!text;
+  if (text) { $("tiptext").innerHTML = text; $("tipnext").textContent = next; }
+}
+$("tipnext").onclick = () => {
+  if (lesson && LESSONS[lesson.n].steps[lesson.step] === undefined && LESSONS[after(lesson.n)]) return learn(after(lesson.n));
+  if (before) ({ tracks, presets, group, sel } = before);
+  before = lesson = null; mode = armed = null; paint();
+};
+$("learn").onclick = () => { learn(0); };
+
+function load() {
+  const was = song.p16; tracks = song.names.map((name, i) => ({ ...fresh(name), ...was?.tracks[i], name })); main = { ...fresh("MAIN"), ...was?.main }; output = { limit: 1, level: .75, ...was?.output };
+  sel = was?.sel ?? 0; mode = armed = null; group = new Set(was?.group); presets = was?.presets ?? {}; lesson = null;
+  const quarter = make => Array.from({ length: 4 }, (_, q) => { const d = document.createElement("div"); d.append(...Array.from({ length: 4 }, (_, k) => make(q * 4 + k))); return d; });
+  $("chs").replaceChildren(...quarter(i => {
+    const b = document.createElement("button"); b.className = "ch"; b.innerHTML = `<span>${i + 1}</span><span class="cap"><i></i></span>`; b.onclick = () => press(i); return b;
+  }));
+  $("names").replaceChildren(...quarter(i => { const b = document.createElement("button"); b.className = "nm"; b.innerHTML = "<span></span>"; b.tabIndex = -1; b.onclick = () => press(i); return b; }));
+  chs = [...$("chs").querySelectorAll(".ch")]; nms = [...$("names").querySelectorAll(".nm")];
+  paint();
+}
+let chs = [], nms = [];
+
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+$("panleds").innerHTML = `<text x="17" y="45" font-size="10" font-weight="600" text-anchor="middle" fill="var(--print)">L</text><text x="87" y="45" font-size="10" font-weight="600" text-anchor="middle" fill="var(--print)">R</text>` +
+  Array.from({ length: 7 }, (_, i) => { const a = (-63 + i * 21 - 90) * Math.PI / 180; return `<circle class="led" cx="${52 + 50 * Math.cos(a)}" cy="${55 + 50 * Math.sin(a)}" r="4"/>`; }).join("");
+$("volleds").innerHTML = `<path d="M16 56 L140 56 L140 26 Z" fill="none" stroke="var(--rule)" stroke-width="1.2" stroke-linejoin="round"/>` +
+  Array.from({ length: 11 }, (_, i) => `<circle class="led" cx="${12 + i * 12.6}" cy="${44 - i * 3.6}" r="4"/>`).join("");
+
+function paint() {
+  const presetMode = mode === "store" || mode === "recall";
+  chs.forEach((b, i) => {
+    const t = tracks[i], c = b.classList;
+    c.toggle("none", !t && !presetMode);
+    c.toggle("lit", presetMode ? armed === i : mode !== "group" && mode !== "link" && chosen(i));
+    c.toggle("blink", mode === "group" ? group.has(i) : mode === "link" ? !!t?.linked : !presetMode && inGroup() && group.has(i) && !chosen(i));
+    if (presetMode || !t) c.remove("sig");
+    b.setAttribute("aria-label", `${i + 1}번 ${t ? t.name : "빈 채널"}`);
+    const n = nms[i], span = n.firstChild, nc = n.classList;
+    span.textContent = presetMode ? BUILT_IN[i]?.[0] ?? (presets[i] ? `믹스 ${i + 1}` : "빈자리") : t?.name ?? "";
+    nc.toggle("sel", !presetMode && !!t && chosen(i)); nc.toggle("off", !presetMode && !!t && !heard(t));
+    nc.toggle("free", presetMode && !BUILT_IN[i] && !presets[i]); nc.toggle("link", !presetMode && !!t?.linked);
+  });
+  for (const m of ["link", "group", "recall", "store"]) buttons[m.toUpperCase()].classList.toggle("blink", mode === m);
+  buttons.MAIN.classList.toggle("lit", sel < 0);
+  buttons.SOLO.classList.toggle("lit", sel >= 0 && channel().solo); buttons.MUTE.classList.toggle("lit", channel().mute);
+  knobs.forEach(k => k.paint());
+  const c = channel(), p = Math.round((c.pan + 1) / 2 * 6), v = fromDb(c.vol);
+  $("panleds").querySelectorAll(".led").forEach((l, i) => l.classList.toggle("on", i === p));
+  $("volleds").querySelectorAll(".led").forEach((l, i) => l.classList.toggle("on", v > 0 && i <= v * 10 + .01));
+  $("pantext").textContent = CONTROLS["PAN/BAL"].text(c); $("voltext").textContent = dbText(c.vol);
+  $("loop").setAttribute("aria-pressed", loop.state === 2);
+  $("loop").innerHTML = ["A–B<br>반복", `A ${clock(loop.a)}<br>B는?`, `${clock(loop.a)}<br>${clock(loop.b)}`][loop.state];
+  $("loop").setAttribute("aria-label", ["구간 반복: A 정하기", "구간 반복: B 정하기", "구간 반복 끄기"][loop.state]);
+  $("go").innerHTML = player.playing ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="3.5" width="5" height="17" rx="1.2"/><rect x="14" y="3.5" width="5" height="17" rx="1.2"/></svg>'
+    : '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 3.9v16.2a1 1 0 0 0 1.5.86l13.4-8.1a1 1 0 0 0 0-1.72L8.5 3.04A1 1 0 0 0 7 3.9Z"/></svg>';
+  $("go").setAttribute("aria-label", player.playing ? "멈춤" : "재생");
+  paintTip(); listen(); draw();
+}
+
+/* 고른 채널의 파형. MAIN을 고르면 전체 */
+function shape(n) {
+  const list = sel < 0 ? song.peaks : [song.peaks[sel]], count = Math.ceil(song.frames / host.BUCKET);
+  const all = Array.from({ length: n }, (_, k) => {
+    const a = Math.floor(k / n * count), b = Math.max(a + 1, Math.floor((k + 1) / n * count)); let top = 0;
+    for (let i = a; i < b; i++) { let e = 0; for (const p of list) e += (p[i] ?? 0) ** 2; if (e > top) top = e; }
+    return Math.sqrt(top);
+  }), most = Math.max(1, ...all);
+  return all.map(v => v / most);
+}
+let bars = null, drawn = "";
+function draw() {
+  const time = player.time;
+  $("time").innerHTML = `<b>${clock(time)}</b>${clock(LENGTH)}`;
+  const cv = $("wave"), w = cv.clientWidth, h = cv.clientHeight, k = 2; if (!w) return;
+  if (cv.width !== w * k) { cv.width = w * k; cv.height = h * k; }
+  const n = Math.max(1, Math.floor(w / 4)); if (drawn !== `${sel} ${n}`) { drawn = `${sel} ${n}`; bars = shape(n); }
+  const g = cv.getContext("2d"), css = getComputedStyle($("phone")), col = n => css.getPropertyValue(n).trim(), X = t => t / LENGTH * w;
+  g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
+  if (loop.state === 2) { g.fillStyle = col("--loop"); g.fillRect(X(loop.a), 0, X(loop.b - loop.a), h); }
+  const past = col("--wave-past"), next = col("--wave");
+  bars.forEach((v, i) => { const x = 1 + i * 4, tall = Math.max(2, v * (h - 8)); g.fillStyle = x < X(time) ? past : next; g.beginPath(); g.roundRect ? g.roundRect(x, (h - tall) / 2, 2.4, tall, 1.2) : g.rect(x, (h - tall) / 2, 2.4, tall); g.fill(); });
+  g.fillStyle = col("--loop-edge");
+  if (loop.state > 0) g.fillRect(X(loop.a) - 1, 0, 2, h);
+  if (loop.state === 2) g.fillRect(X(loop.b) - 1, 0, 2, h);
+  g.fillStyle = col("--ink"); g.fillRect(X(time) - 1, 0, 2, h);
+}
+
+let shown = -1;
+function frame() {
+  if (shown !== player.time) { shown = player.time; draw(); }
+  if (mode !== "store" && mode !== "recall") tracks.forEach((t, i) => chs[i].classList.toggle("sig", player.playing && player.levels[i] > .03 && !chosen(i)));
+  requestAnimationFrame(frame);
+}
+const go = s => { player.seek(s); draw(); };
+/* 반복 구간은 기본 화면과 같이 씀 */
+function relooped() { Object.assign(host.loop, loop.state === 2 ? { on: true, a: loop.a, b: loop.b } : { on: false }); host.relooped(); }
+$("leave").onclick = () => { if (before) $("tipnext").click(); if (before) ({ tracks, presets, group, sel } = before); lesson = before = null; listen(); host.exit(); };
+$("go").onclick = () => { host.play(); paint(); };
+$("back").onclick = () => go(player.time - 5);
+$("fwd").onclick = () => go(player.time + 5);
+$("loop").onclick = () => {
+  const time = player.time;
+  if (loop.state === 0) loop = { state: 1, a: time, b: 0 };
+  else if (loop.state === 1 && time > loop.a + 1) { loop = { state: 2, a: loop.a, b: time }; go(loop.a); }
+  else loop = { state: 0, a: 0, b: 0 };
+  relooped(); paint();
+};
+let hold = null;
+const at = e => { const box = $("line").getBoundingClientRect(); return Math.max(0, Math.min(LENGTH, (e.clientX - box.left) / box.width * LENGTH)); };
+const seek = e => { const t = at(e); if (hold === "a") loop.a = Math.min(t, loop.b - 1); else if (hold === "b") loop.b = Math.max(t, loop.a + 1); else return go(t); paint(); };
+$("line").addEventListener("pointerdown", e => {
+  const near = t => Math.abs(at(e) - t) < 7; hold = loop.state === 2 && near(loop.a) ? "a" : loop.state === 2 && near(loop.b) ? "b" : "time";
+  $("line").setPointerCapture(e.pointerId); seek(e);
+});
+$("line").addEventListener("pointermove", e => hold && seek(e));
+for (const type of ["pointerup", "pointercancel"]) $("line").addEventListener(type, () => { if (hold && hold !== "time") relooped(); hold = null; });
+
+/* 화면 비율에 맞춰 넓히고, 390px 높이로 그린 것을 통째로 키우거나 줄임 */
+function fit() {
+  const ph = $("phone"), w = Math.max(700, 390 * innerWidth / innerHeight), s = innerWidth / w, side = Math.max(14, host.side / s + 4);
+  ph.style.cssText = `--w: ${w}px; --h: ${innerHeight / s}px; --side: ${side}px; transform: scale(${s})`; ph.classList.toggle("small", w - side * 2 < 730); draw();
+}
+addEventListener("resize", () => { fit(); paint(); });
+addEventListener("keydown", e => { if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); $("go").click(); } if (e.key === "Escape") $("leave").click(); });
+document.body.className = host.dark ? "dark" : "";
+load(); fit(); host.window = window; requestAnimationFrame(frame);
+</script>
+</body>
+</html>
