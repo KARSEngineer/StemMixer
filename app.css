@@ -30,10 +30,10 @@ button { cursor: pointer; touch-action: manipulation; }
 #inset { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 
 .app { height: 100%; padding: var(--top) 0 var(--bottom); display: grid; grid-template-rows: auto auto 1fr auto; }
-.head { padding: 4px var(--side) 0; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.head { touch-action: none; padding: 4px var(--side) 0; display: flex; align-items: center; gap: 4px; min-width: 0; }
 .song { flex: 1; min-width: 0; height: 48px; display: flex; align-items: center; gap: 6px; text-align: left; }
 .song h1 { font-size: 19px; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.song svg { flex: none; color: var(--soft); }
+.song svg { flex: none; color: var(--soft); margin-left: -3px; }
 .song .names { min-width: 0; display: grid; } .song #where { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .song #where:not([hidden]) { margin-top: -2px; }
 .p16go { height: 40px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line); font-size: 13.5px; font-weight: 600; flex: none; }
 
@@ -83,35 +83,63 @@ button { cursor: pointer; touch-action: manipulation; }
 .fine .slide { grid-column: 1 / -1; height: 34px; border-radius: 9px; } .fine .in { border-radius: 0; }
 .fine .slide::after { content: ""; position: absolute; left: 50%; top: 0; width: 1.5px; height: 100%; background: var(--soft); opacity: .45; }
 
+/* 가로에서 한 줄로 다 안 들어갈 때 */
+.tracks.two { display: grid; align-content: start; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
+
 /* 재생 */
 .play { border-top: 1px solid var(--line); padding: 10px var(--side) 0; display: grid; grid-template-columns: 1fr; }
 .wave { height: 62px; position: relative; touch-action: none; cursor: pointer; }
 .wave canvas { width: 100%; height: 100%; display: block; }
-.phone:not(.wide) .roomy + .play .wave { height: 96px; }
+.phone:not(.wide, .dock) .roomy + .play .wave { height: 96px; }
 .times { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--soft); font-variant-numeric: tabular-nums; padding-top: 4px; }
 .times b { color: var(--ink); font-weight: 650; } .times .lp { color: var(--ink); font-weight: 600; }
 .keys { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1.4fr 1fr 1fr 1.2fr; justify-items: center; align-items: center; padding-top: 4px; max-width: 520px; width: 100%; justify-self: center; }
 .key { width: 100%; height: 58px; border-radius: 13px; display: grid; justify-items: center; align-content: center; gap: 2px; font-size: 11px; font-weight: 600; color: var(--ink); white-space: nowrap; letter-spacing: -.02em; }
 .key.named { max-width: 62px; } #repeat[aria-pressed=false] { color: var(--soft); }
 .key[aria-pressed=true] { background: var(--on); }
-.go { width: 100%; max-width: 68px; height: 60px; border-radius: 17px; background: var(--ink); color: var(--bg); display: grid; place-items: center; }
+.go { width: 62px; height: 62px; border-radius: 50%; background: var(--ink); color: var(--bg); display: grid; place-items: center; }
 
-/* 가로: 트랙은 두 줄, 재생은 아래 한 줄 */
+/* 휴대폰 가로: 재생은 아래 한 줄 */
 .wide .app { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
 .wide .head { padding: 0 0 0 var(--side); max-width: 310px; } .wide .song h1 { font-size: 16px; }
 .wide .p16go { margin-left: 6px; }
-.wide .mixes { padding: 7px var(--side) 7px 0; } .wide .app.tuning { grid-template-rows: auto auto 1fr auto; } .wide .tune { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; padding-bottom: 7px; } .wide .dial > button:not(.small), .wide .dial .slide, .wide .dial .small { height: 40px; } .wide .chips { padding-left: 12px; }
-.wide .tracks.few { grid-template-columns: minmax(0, 1fr); }
-.wide .tracks { display: grid; align-content: start; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; padding-top: 4px; align-items: start; }
+.wide .mixes { padding: 7px var(--side) 7px 0; } .wide .app.tuning { grid-template-rows: auto auto 1fr auto; } .wide .tune { grid-column: 1 / -1; padding-bottom: 7px; } .wide .tune, .dock .tune { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; } .wide .dial > button:not(.small), .wide .dial .slide, .wide .dial .small { height: 40px; } .wide .chips { padding-left: 12px; }
+.wide .tracks { grid-column: 1 / -1; padding-top: 4px; }
 .wide .play { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) 84px; align-items: center; gap: 12px; padding-top: 5px; }
-.wide .keys { grid-row: 1; padding: 0; grid-template-columns: 54px 42px 42px 66px 42px 42px 54px; } .wide .key { height: 50px; } .wide .go { width: 58px; height: 48px; border-radius: 14px; }
+.wide .keys { grid-row: 1; padding: 0; grid-template-columns: 54px 42px 42px 64px 42px 42px 54px; } .wide .key { height: 50px; } .wide .go { width: 50px; height: 50px; }
 .wide .wave { height: 48px; } .wide .times { flex-direction: column; text-align: right; padding: 0; line-height: 1.3; } .wide .times .lp { order: 3; font-size: 11px; }
 
-/* 곡 목록 */
-.list { position: absolute; inset: 0; z-index: 3; background: var(--bg); padding: calc(var(--top) + 8px) var(--side) var(--bottom); display: grid; grid-template-rows: auto 1fr auto; gap: 8px; }
-.list header { display: flex; align-items: center; min-height: 48px; gap: 2px; } .list header .ic { margin-left: -10px; } .list h2 { font-size: 22px; font-weight: 750; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .wide .list h2 { font-size: 17px; }
-.list header #listmore { margin: 0 -8px 0 auto; }
-.tabs { display: flex; gap: 18px; } .tabs button { height: 48px; font-size: 22px; font-weight: 750; color: var(--soft); opacity: .62; } .tabs button[aria-pressed=true] { color: var(--ink); opacity: 1; } .wide .tabs button { font-size: 17px; }
+/* 태블릿 가로: 왼쪽에 곡 목록, 오른쪽에 믹서 */
+.dock { --side: 20px; --pane: clamp(300px, 28vw, 380px); max-width: 1680px; }
+.dock .app { margin-left: var(--pane); } .dock:has(.list[hidden]) .app { margin-left: 0; }
+.dock .list { right: auto; width: var(--pane); border-right: 1px solid var(--line); }
+.dock .song svg { transform: rotate(90deg); } .dock:has(.list[hidden]) .song svg { transform: rotate(-90deg); }
+.dock .wave { height: 88px; } .dock .tracks:not(.roomy) + .play .wave { height: 54px; } .dock .keys { max-width: 600px; } .dock .mini, .dock:not(.none) .list header :is(.update, #listset) { display: none; }
+@media (max-height: 640px) { .dock .wave { height: 54px; } .dock .key { height: 54px; } }
+.nosong { display: none; } .dock.none .nosong { position: absolute; inset: 0 0 0 var(--pane); display: grid; place-items: center; color: var(--soft); }
+.app.rise { animation: rise .2s ease-out; } @keyframes rise { from { transform: translateY(48px); opacity: 0; } }
+
+/* 곡 목록: 아래에 재생 중인 곡, 그 밑에 메뉴 */
+.list { position: absolute; inset: 0; z-index: 3; background: var(--bg); padding: calc(var(--top) + 4px) var(--side) 0; display: grid; grid-template: "head" auto "acts" auto "songs" minmax(0, 1fr) "say" auto "mini" auto "menu" auto / minmax(0, 1fr); }
+.list header { grid-area: head; display: flex; align-items: center; min-height: 48px; gap: 2px; margin-right: -9px; } #listback { margin-left: -10px; } .list h2 { font-size: 22px; font-weight: 750; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list ul { grid-area: songs; } .say { grid-area: say; } .mini { grid-area: mini; } #nav, #picks { grid-area: menu; }
+.acts { grid-area: acts; display: flex; gap: 8px; padding: 2px 0 10px; } .openfile:disabled { opacity: .45; }
+.openfile { height: 44px; padding: 0 22px; border-radius: 22px; background: var(--ink); color: var(--bg); font-weight: 650; white-space: nowrap; } .openfile.plain { background: var(--chip); color: var(--ink); }
+#picks { padding: 10px 0 var(--bottom); } #picks .openfile { flex: 2; height: 50px; border-radius: 25px; } #picks .plain { flex: 1; }
+#nav { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 calc(var(--side) * -1); padding: 4px 6px var(--bottom); border-top: 1px solid var(--line); }
+#nav button { height: 54px; display: grid; justify-items: center; align-content: center; gap: 3px; font-size: 11.5px; font-weight: 600; color: var(--soft); white-space: nowrap; border-radius: 12px; } #nav [aria-pressed=true] { color: var(--ink); font-weight: 750; } #nav button:disabled { opacity: .45; }
+#nav svg { box-sizing: content-box; padding: 2px 15px; border-radius: 14px; } #nav [aria-pressed=true] svg { background: var(--chip); }
+.mini { position: relative; display: flex; align-items: center; margin: 0 calc(var(--side) * -1); padding: 4px 8px 4px var(--side); background: var(--chip); touch-action: none; }
+.list .mini .pick { padding: 7px 0; } .mini .pick b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; } .list .mini .pick > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.mini .ic { width: 48px; height: 48px; color: var(--ink); } #miniat { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--ink); transform: scaleX(0); transform-origin: 0 0; } @media (max-width: 559px) { .mini .roomy { display: none; } }
+.mini:not([hidden]) + #picks + #nav { border-top: 0; }
+/* 휴대폰 가로: 메뉴를 왼쪽에 세움 */
+.wide .list { grid-template: "menu head acts" auto "menu songs songs" minmax(0, 1fr) "menu say say" auto "menu mini mini" auto / auto minmax(0, 1fr) auto; padding-bottom: 0; }
+.wide .list:has(#nav[hidden]) { grid-template: "head head" auto "songs songs" minmax(0, 1fr) "say say" auto "mini menu" auto / minmax(0, 1fr) minmax(0, 1fr); }
+.wide #nav { grid-template-columns: 78px; align-content: space-evenly; margin: calc(var(--top) * -1 - 4px) 16px 0 calc(var(--side) * -1 + 4px); padding: var(--top) 0 var(--bottom); border: 0; border-right: 1px solid var(--line); }
+.wide .list header { min-height: 46px; margin-right: 0; } .wide .list h2 { font-size: 18px; } .wide .acts { padding: 1px 0 1px 12px; align-items: center; } .wide .acts .openfile { height: 40px; }
+.wide .mini { margin: 0 calc(var(--side) * -1) 0 -16px; padding-left: 16px; } .wide .list:has(#nav[hidden]) .mini { margin-right: 0; } .wide #picks { padding: 6px 0 6px 12px; } .wide #picks .openfile { height: 44px; }
+
 .list ul { list-style: none; padding: 0; overflow-y: auto; }
 .list li { display: flex; align-items: center; border-bottom: 1px solid var(--line); min-height: 58px; flex-wrap: wrap; }
 .list .pick { flex: 1; min-width: 0; text-align: left; padding: 11px 2px; font-weight: 600; font-size: 16px; }
@@ -120,15 +148,14 @@ button { cursor: pointer; touch-action: manipulation; }
 .list .act { flex-basis: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 0 12px; font-size: 13.5px; } .list .act input { flex: 1; min-width: 0; height: 42px; padding: 0 11px; border-radius: 10px; border: 1.5px solid var(--ink); font-size: 16px; user-select: text; -webkit-user-select: text; }
 .list .act p { flex: 1; text-align: left; padding: 0; font-size: 13.5px; }
 .list .act button { height: 42px; padding: 0 13px; border-radius: 10px; background: var(--chip); font-weight: 600; flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .list .act .go2 { background: var(--ink); color: var(--bg); } .list .act .del { background: var(--mute); color: var(--on-mute); }
-.empty { padding: 22px 2px; color: var(--soft); font-size: 14.5px; line-height: 1.6; }
-.opens { display: flex; gap: 8px; margin-bottom: 8px; } .openfile:disabled { opacity: .45; }
-.openfile { flex: 3; min-width: 0; height: 52px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 650; } .openfile.plain { flex: 2; background: var(--chip); color: var(--ink); }
+.empty { white-space: pre-line; padding: 22px 2px; color: var(--soft); font-size: 14.5px; line-height: 1.6; }
 .list p { white-space: pre-line; font-size: 13px; color: var(--soft); text-align: center; }
 .say { display: flex; align-items: center; justify-content: center; gap: 10px; } .say p:not(:empty) { padding: 0 0 6px; } .say #stopopen { margin-bottom: 6px; } .list .bad { color: var(--mute); }
 
 /* 설정 */
 .sheet { position: absolute; inset: 0; z-index: 3; background: var(--bg); padding: calc(var(--top) + 4px) var(--side) var(--bottom); display: grid; grid-template-rows: auto 1fr; }
 .sheet header { display: flex; align-items: center; gap: 2px; margin-left: -10px; height: 48px; }
+.dock .sheet { padding-left: max(var(--side), calc(50% - 320px)); padding-right: max(var(--side), calc(50% - 320px)); }
 .sheet h2 { font-size: 22px; font-weight: 750; } .wide .sheet h2 { font-size: 17px; }
 .sheet .body { overflow-y: auto; scrollbar-width: none; display: grid; align-content: start; gap: 28px; padding: 12px 0; }
 .sheet h3 { font-size: 13px; font-weight: 650; color: var(--soft); margin-bottom: 9px; }
@@ -140,7 +167,8 @@ button { cursor: pointer; touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .chip.name { font-size: 16px; }
 .drop::after { content: "여기에 놓으세요"; position: absolute; inset: 10px; z-index: 9; display: grid; place-items: center; border: 2px dashed var(--soft); border-radius: 18px; background: color-mix(in srgb, var(--bg) 88%, transparent); font-size: 18px; font-weight: 650; }
-.toast { position: absolute; left: 50%; bottom: calc(var(--bottom) + 84px); transform: translateX(-50%); z-index: 8; max-width: calc(100% - 32px); padding: 11px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 14px; text-align: center; }
+.toast { pointer-events: none; position: absolute; left: 50%; bottom: calc(var(--bottom) + 134px); transform: translateX(-50%); z-index: 8; max-width: calc(100% - 32px); padding: 11px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 14px; text-align: center; }
+.wide .toast { bottom: calc(var(--bottom) + 66px); }
 .info { font-size: 13px; color: var(--soft); line-height: 1.6; } .info b { color: var(--ink); font-weight: 650; }
 .wait .go { opacity: .55; }
 #version { padding-top: 9px; }
@@ -157,6 +185,3 @@ button { cursor: pointer; touch-action: manipulation; }
 .box { width: 28px; height: 28px; border-radius: 9px; border: 1.5px solid color-mix(in srgb, var(--soft) 55%, transparent); display: grid; place-items: center; flex: none; font-style: normal; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .choice [aria-checked=true] .box { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .list .sub { justify-content: space-between; flex-wrap: nowrap; gap: 8px; } .list .sub > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .list .sub .small { height: 36px; color: var(--ink); }
-.mini { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--line); padding-top: 4px; } .list .mini .pick { padding: 6px 2px; } .mini .pick b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
-.mini .ic { width: 46px; height: 46px; color: var(--ink); }
-.wide .foot { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); column-gap: 18px; align-items: center; } .wide .foot .say { grid-column: 1; } .wide .usual { display: none; } .wide .foot .mini { grid-column: 2; grid-row: 1 / span 2; border: 0; } .wide .openfile { height: 44px; }

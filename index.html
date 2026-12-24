@@ -17,7 +17,7 @@
 <main class="phone" id="phone">
   <div class="app" id="app">
     <header class="head">
-      <button class="song" id="song" aria-label="곡 목록 열기"><span class="names"><h1 id="title"></h1><span id="where"></span></span><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 4 4 4-4"/></svg></button>
+      <button class="song" id="song" aria-label="곡 목록 열기"><svg width="20" height="20" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 5 4 4 4-4"/></svg><span class="names"><h1 id="title"></h1><span id="where"></span></span></button>
       <button class="update" hidden>업데이트</button>
       <button class="p16go" id="p16go">P16 연습</button>
       <button class="ic" id="setgo" aria-label="설정"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M9.96 4.89 10.44 2.12 13.56 2.12 14.04 4.89 15.59 5.53 17.88 3.91 20.09 6.12 18.47 8.41 19.11 9.96 21.88 10.44 21.88 13.56 19.11 14.04 18.47 15.59 20.09 17.88 17.88 20.09 15.59 18.47 14.04 19.11 13.56 21.88 10.44 21.88 9.96 19.11 8.41 18.47 6.12 20.09 3.91 17.88 5.53 15.59 4.89 14.04 2.12 13.56 2.12 10.44 4.89 9.96 5.53 8.41 3.91 6.12 6.12 3.91 8.41 5.53Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
@@ -44,22 +44,22 @@
       </div>
     </section>
   </div>
+  <p class="nosong">곡을 고르면 여기에 믹서가 나와요.</p>
   <section class="list" id="list" aria-label="곡과 재생목록">
-    <header><button class="ic" id="listback" hidden><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><div class="tabs" id="tabs"><button id="tabsongs">곡</button><button id="tablists">재생목록</button></div><h2 id="listname" hidden></h2><button class="update" hidden>업데이트</button><button class="ic" id="listmore" aria-label="재생목록 더 보기" hidden><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="4" cy="10" r="1.8"/><circle cx="10" cy="10" r="1.8"/><circle cx="16" cy="10" r="1.8"/></svg></button></header>
+    <header><button class="ic" id="listback" aria-label="뒤로" hidden><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><h2 id="listname"></h2><button class="update" hidden>업데이트</button><button class="ic" id="listmore" aria-label="재생목록 더 보기" hidden><svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><circle cx="4" cy="10" r="1.8"/><circle cx="10" cy="10" r="1.8"/><circle cx="16" cy="10" r="1.8"/></svg></button><button class="ic" id="listset" aria-label="설정"></button></header>
+    <div class="acts" id="acts" hidden></div>
     <ul id="songs"></ul>
-    <div class="foot">
-      <div class="opens" id="opens"><button class="openfile" id="openfile">스템 파일 열기</button><button class="openfile plain" id="openfolder">폴더 열기</button></div>
-      <div class="opens" id="acts" hidden></div>
-      <div class="say"><p id="openhint" role="status"></p><button class="small" id="stopopen" hidden>그만 열기</button></div>
-      <div class="mini" id="mini" hidden><button class="pick" id="miniopen"><b id="minititle"></b><span id="miniwhere"></span></button><button class="ic" id="minigo"></button><button class="ic" id="mininext" aria-label="다음 곡"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="17.400" y="5" width="2.600" height="14" rx="1.200"/><path d="M4 6.200v11.600a1 1 0 0 0 1.500.86L15 12.870a1 1 0 0 0 0-1.740L5.500 5.340A1 1 0 0 0 4 6.200Z"/></svg></button></div>
-    </div>
+    <div class="say"><p id="openhint" role="status"></p><button class="small" id="stopopen" hidden>그만 열기</button></div>
+    <div class="mini" id="mini" aria-label="재생 중인 곡" hidden><button class="pick" id="miniopen"><b id="minititle"></b><span><span id="miniwhere"></span><span id="minitime"></span></span></button><button class="ic roomy" id="miniprev" aria-label="이전 곡"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="5" width="2.600" height="14" rx="1.200"/><path d="M20 6.200v11.600a1 1 0 0 1-1.500.86L9 12.870a1 1 0 0 1 0-1.740l9.500-5.790A1 1 0 0 1 20 6.200Z"/></svg></button><button class="ic" id="minigo"></button><button class="ic" id="mininext" aria-label="다음 곡"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="17.400" y="5" width="2.600" height="14" rx="1.200"/><path d="M4 6.200v11.600a1 1 0 0 0 1.500.86L15 12.870a1 1 0 0 0 0-1.740L5.500 5.340A1 1 0 0 0 4 6.200Z"/></svg></button><i id="miniat"></i></div>
+    <div class="acts" id="picks" hidden></div>
+    <nav id="nav" aria-label="메뉴"><button id="tabsongs"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17.500V5.500l10-2v12"/><circle cx="6.500" cy="17.500" r="2.500"/><circle cx="16.500" cy="15.500" r="2.500"/></svg>곡</button><button id="tablists"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 11h16M4 16h7"/><path d="m15 14.500 5 3-5 3z" fill="currentColor"/></svg>재생목록</button><button id="openfile"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.500 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.500z"/><path d="M12 11v6M9 14h6"/></svg>파일 열기</button><button id="openfolder"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.500 18V6.500a2 2 0 0 1 2-2h4l2.200 2.500h6.800a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>폴더 열기</button></nav>
     <input type="file" id="files" multiple hidden accept="audio/*,.mp3,.wav,.flac,.m4a,.aac,.ogg,.opus,.aif,.aiff,.zip,application/zip,application/x-zip-compressed">
     <input type="file" id="folder" webkitdirectory multiple hidden>
   </section>
   <section class="sheet" id="settings" aria-label="설정" hidden>
     <header><button class="ic" id="setback" aria-label="설정 닫기"><svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.500 4 6.500 11l7 7"/></svg></button><h2>설정</h2></header>
     <div class="body">
-      <div><h3>화면</h3><button class="row" id="darkset" role="switch" aria-checked="false"><span>다크 모드</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="awakeset" role="switch"><span>재생하는 동안 화면 켜 두기</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="liftset" role="switch"><span>아래쪽 띄우기<small>아래 버튼이 휴대폰의 내비게이션 바에 가릴 때 켜세요</small></span><i class="switch" aria-hidden="true"></i></button></div>
+      <div><h3>화면</h3><button class="row" id="darkset" role="switch" aria-checked="false"><span>다크 모드</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="awakeset" role="switch"><span>재생하는 동안 화면 켜 두기</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="liftset" role="switch"><span>아래쪽 띄우기<small>아래 버튼이 기기의 내비게이션 바에 가릴 때 켜세요</small></span><i class="switch" aria-hidden="true"></i></button></div>
       <div><h3>저장 공간</h3><p class="info" id="space"></p></div>
       <div id="about" hidden><h3>앱</h3><button class="row" id="updateset"><span id="updatetext">새 버전 확인</span></button><p class="info" id="version"></p><p class="info">키·템포 변경: Signalsmith Stretch (MIT)</p></div>
     </div>
