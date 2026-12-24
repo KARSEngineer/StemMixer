@@ -1,5 +1,6 @@
 import { Player, RATE, Store, gain, strip } from "./player.js";
-import { BUCKET, ImportError, allSongs, bring, dropSong, plan, saveSong } from "./library.js";
+import { BUCKET, ImportError, allSongs, bring, dropSong, plan, saveSong, FULL, sourceOf } from "./library.js";
+import { allowed, filesUnder, remember, remembered, songsInside } from "./folder.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, cls = "", text = "") => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
@@ -220,7 +221,7 @@ async function openSong(next) {
   if (next === song) { $("list").hidden = true; return; }
   if (song) keepNow();
   try { await player.open(next); } catch (e) {
-    song = null; player.close(); showList();
+    song = null; player.close(); showList(); if (e.name === "NotFoundError") { delete next.source; delete next.from; saveSong(next); }
     return toast(e.name === "NotFoundError" ? "저장해 둔 소리가 없어졌어요. 파일을 다시 열어 주세요." : e.name === "NoModificationAllowedError" ? "다른 창에서 이 곡을 열고 있어요. 그 창을 닫고 다시 눌러 주세요." : `곡을 열지 못했어요. ${e.message}`);
   }
   song = next; length = song.frames / RATE; const m = song.mix;
@@ -231,8 +232,8 @@ async function openSong(next) {
   if (navigator.mediaSession && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: song.title, artist: "StemMixer" });
 }
 let editing = null; // { id, what: "menu" | "name" | "drop" }
-function showList() { editing = null; paintSongs(); $("list").hidden = false; }
-function paintSongs() {
+function showList() { editing = null; paintSongs(); $("list").hidden = false; if (performance.now() - scanned > 5000) scan(); }
+function paintSongs(quiet = false) {
   $("listback").hidden = !song; $("app").style.visibility = song ? "" : "hidden";
   const edit = (s, what) => () => { editing = what && { id: s.id, what }; paintSongs(); };
   const button = (text, act, cls) => { const b = make("button", cls, text); b.onclick = act; return b; };
@@ -253,8 +254,9 @@ function paintSongs() {
     }
     return li;
   }));
-  if (!songs.length) $("songs").append(make("li", "empty", "아직 곡이 없어요. 한 곡의 파트별 파일을 모두 골라서 열어 주세요. 여러 곡을 한꺼번에 골라도 이름을 보고 곡마다 나눠요."));
-  if (!busy) hint("MP3, WAV, FLAC, M4A 파일이나 ZIP. 한 곡에 1~16트랙이에요.");
+  if (!songs.length && !folder?.songs) $("songs").append(make("li", "empty", "아직 곡이 없어요. 한 곡의 파트별 파일을 모두 고르거나, 음원이 든 폴더를 열어 주세요. 여러 곡이 섞여 있어도 이름을 보고 곡마다 나눠요."));
+  $("songs").append(...folderRows());
+  if (!busy && !quiet) hint("MP3, WAV, FLAC, M4A 파일이나 ZIP. 한 곡에 1~16트랙이에요.");
 }
 async function remove(s) {
   if (s === song) { player.close(); song = null; delete localStorage.last; }
@@ -265,29 +267,78 @@ async function remove(s) {
 /* ---- 파일 열기 ---- */
 let busy = false;
 function hint(text, bad = false) { $("openhint").textContent = text; $("openhint").classList.toggle("bad", bad); }
-async function openFiles(files) {
-  if (busy || !files.length) return;
-  busy = true; $("openfile").disabled = true; $("openfile").style.opacity = .5; showList(); hint("파일을 확인하고 있어요."); const bad = [], left = []; let last = null, count = 0;
+const STOP = new Error("stop"); let stopping = false;
+function setBusy(on) { busy = on; stopping = false; $("openfile").hidden = $("openfolder").hidden = on; $("stopopen").hidden = !on; $("stopopen").disabled = false; }
+$("stopopen").onclick = () => { stopping = true; $("stopopen").disabled = true; hint("멈추고 있어요."); };
+const openFiles = files => files.length && bringAll(() => plan(files));
+async function bringAll(what) {
+  if (busy) return toast("곡을 여는 중이에요. 다 열린 뒤에 다시 눌러 주세요.");
+  setBusy(true); showList(); hint("파일을 확인하고 있어요."); const bad = [], left = []; let last = null, count = 0, same = 0, stopped = false;
   try {
-    const found = await plan(files); navigator.storage.persist?.().catch(() => {});
+    const found = await what(); navigator.storage.persist?.().catch(() => {});
     for (const [n, s] of found.entries()) {
       if (s.dropped.length) left.push(`${s.title}: ${s.dropped.join(", ")}`);
+      const source = sourceOf(s.tracks), twin = songs.find(x => s.from && x.from === s.from || x.source && x.source === source); if (twin) { last = twin; same++; continue; } // 폴더를 다시 열면 새로 생긴 곡만
       const where = found.length > 1 ? `${n + 1}/${found.length}곡 ` : "";
       try {
-        const next = await bring(store, s, (t, all) => hint(`${where}${s.title} 불러오는 중 (트랙 ${t + 1}/${all})`)); count++;
+        const next = await bring(store, s, (t, all) => { if (stopping) throw STOP; hint(`${where}${s.title} 불러오는 중 (트랙 ${t + 1}/${all})`); }); count++;
         const old = songs.find(x => x.title === next.title && x.names.join("\n") === next.names.join("\n"));
-        if (old) { if (old === song) keepNow(); next.mix = old.mix; next.p16 = old.p16; next.added = old.added; await saveSong(next); songs[songs.indexOf(old)] = next; if (old === song) { player.close(); song = null; } await dropSong(old.id); await store.call("remove", { song: old.id }).catch(() => {}); }
+        if (old) { if (old === song) keepNow(); next.mix = old.mix; next.p16 = old.p16; next.added = old.added; next.from ??= old.from; await saveSong(next); songs[songs.indexOf(old)] = next; if (old === song) { player.close(); song = null; } await dropSong(old.id); await store.call("remove", { song: old.id }).catch(() => {}); }
         else songs.push(next);
         last = next; paintSongs();
-      } catch (e) { bad.push(`${s.title}: ${e instanceof ImportError ? e.message : `열지 못했어요. ${e.message}`}`); }
+      } catch (e) {
+        if (e === STOP) { stopped = true; break; }
+        bad.push(`${s.title}: ${e instanceof ImportError ? e.message : e.name === "NotFoundError" || e.name === "NotAllowedError" ? "파일을 읽을 수 없어요. 폴더나 파일을 다시 골라 주세요." : `열지 못했어요. ${e.message}`}`);
+        if (e.message === FULL) break; // 다음 곡도 마찬가지
+      }
     }
   } catch (e) { bad.push(e.message); }
-  busy = false; $("openfile").disabled = false; $("openfile").style.opacity = ""; paintSongs();
-  if (bad.length) hint(bad.join("\n"), true); else if (count === 1) await openSong(last);
+  setBusy(false); paintSongs();
+  if (bad.length) hint(bad.join("\n"), true); else if (stopped) hint(count ? `그만 열었어요. ${count}곡은 목록에 있어요.` : "그만 열었어요."); else if (count + same === 1) await openSong(last); else if (same) hint(count ? `새로 연 곡은 ${count}개예요. 이미 있던 ${same}곡은 그대로 뒀어요.` : `${same}곡 모두 이미 목록에 있어요.`);
   if (left.length) toast(`다른 파트와 소리가 겹치는 파일은 뺐어요. ${left.join(" / ")}`);
 }
+const picked = input => { const files = [...input.files].map(file => ({ path: file.webkitRelativePath || file.name, file })); input.value = ""; return files; };
 $("openfile").onclick = () => $("files").click();
-$("files").onchange = async () => { const files = [...$("files").files].map(file => ({ path: file.webkitRelativePath || file.name, file })); await openFiles(files); $("files").value = ""; };
+$("files").onchange = () => openFiles(picked($("files")));
+
+/* ---- 폴더 연결: 곡 이름만 보여 주고, 누르면 불러옴 ---- */
+let folder = null, scanned = 0; // { name, handle?, songs: null | [] }  songs가 null이면 다시 허락받아야 함
+$("openfolder").onclick = async () => {
+  if (!window.showDirectoryPicker) return $("folder").click(); // iPhone 등: 앱을 닫으면 다시 골라야 함
+  let handle; try { handle = await showDirectoryPicker({ id: "stems", mode: "read" }); } catch (e) { return e.name === "AbortError" ? null : toast("이 폴더는 열 수 없어요. 다른 폴더를 골라 주세요."); }
+  folder = { name: handle.name, handle, songs: null }; remember(handle); await scan(true);
+};
+$("folder").onchange = () => { const files = picked($("folder")); if (files.length) { folder = { name: files[0].path.split("/")[0], songs: songsInside(files) }; found(); } };
+async function scan(first = false, ask = first) {
+  const f = folder; if (!f?.handle || busy) return;
+  try {
+    if (!await allowed(f.handle, ask)) { f.songs = null; return paintSongs(); }
+    if (first) hint("폴더를 살펴보고 있어요."); const list = songsInside(await filesUnder(f.handle)); if (folder !== f) return; f.songs = list; scanned = performance.now();
+  } catch (e) { if (folder === f) { folder = null; remember(null); paintSongs(); hint(`'${f.name}' 폴더를 읽지 못했어요. 옮기거나 지웠다면 다시 골라 주세요.`, true); } return; }
+  if (first) found(); else if (!$("list").hidden && !editing) paintSongs();
+}
+function found() {
+  const left = folder.songs.filter(s => !mine(s)); paintSongs();
+  if (!folder.songs.length) { hint("이 폴더에는 열 수 있는 음원이 없어요. 다른 폴더를 골라 주세요.", true); folder = null; remember(null); return paintSongs(true); }
+  if (folder.songs.length === 1 && left.length) return bringFar(left);
+  hint(left.length ? "들을 곡을 누르면 불러와요." : "이 폴더의 곡은 모두 불러왔어요."); $("songs").querySelector(".folder")?.scrollIntoView({ block: "start" });
+}
+const mine = s => songs.find(x => x.from ? x.from === s.from || s.zip && x.from.startsWith(`${s.from}/`) : !s.zip && x.title === s.title && x.names.join("\n") === s.tracks.map(t => t.name).join("\n"));
+const bringFar = list => bringAll(async () => (await Promise.all(list.map(async s => s.zip ? (await plan([s.zip])).map((x, i, all) => ({ ...x, from: all.length > 1 ? `${s.from}/${x.title}` : s.from })) : [s]))).flat());
+function folderRows() {
+  if (!folder) return [];
+  const head = make("li", "folder"), far = folder.songs?.filter(s => !mine(s)) ?? [], rows = [head], off = make("button", "ic");
+  head.append(make("b", "", folder.name)); const act = (text, go) => { const b = make("button", "small", text); b.onclick = go; head.append(b); };
+  if (!folder.songs) act("다시 연결", () => scan(true)); else if (far.length > 1) act("모두 불러오기", () => bringFar(far));
+  off.setAttribute("aria-label", `${folder.name} 폴더 연결 끊기`); off.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m3 3 10 10M13 3 3 13"/></svg>'; off.onclick = () => { folder = null; remember(null); paintSongs(); }; head.append(off);
+  if (folder.songs && !far.length) rows.push(make("li", "none", "이 폴더의 곡은 모두 불러왔어요."));
+  let dir = folder.name;
+  for (const s of far) {
+    if (s.dir !== dir) { dir = s.dir; rows.push(make("li", "sub", dir.split("/").slice(1).join(" / ") || folder.name)); }
+    const li = make("li", "far"), pick = make("button", "pick"); pick.append(make("b", "", s.title), make("span", "", s.zip ? "누르면 불러와요" : `${s.tracks.length}트랙, 누르면 불러와요`)); pick.onclick = () => bringFar([s]); li.append(pick); rows.push(li);
+  }
+  return rows;
+}
 async function walk(entry, path = "") {
   if (entry.isFile) return [{ path: path + entry.name, file: await new Promise((y, n) => entry.file(y, n)) }];
   const reader = entry.createReader(), all = [];
@@ -309,7 +360,7 @@ function toast(text) { $("toast").textContent = text; $("toast").hidden = false;
 $("song").onclick = showList; $("listback").onclick = () => $("list").hidden = true;
 $("setback").onclick = () => $("settings").hidden = true;
 $("setgo").onclick = async () => {
-  $("settings").hidden = false; const e = await navigator.storage.estimate?.() ?? {}, used = songs.reduce((n, s) => n + s.bytes, 0);
+  $("settings").hidden = false; showVersion(); const e = await navigator.storage.estimate?.() ?? {}, used = songs.reduce((n, s) => n + s.bytes, 0);
   $("space").textContent = `곡 ${songs.length}개가 ${used ? size(used) : "0MB"}를 쓰고 있어요.${e.quota ? ` 이 앱은 ${size(Math.max(0, e.quota - e.usage))}까지 더 쓸 수 있어요.` : ""} 곡은 이 기기에만 저장되고, 곡 목록의 ⋯에서 지울 수 있어요.`;
 };
 function setTheme(dark) {
@@ -349,9 +400,42 @@ async function begin() {
   if (!isSecureContext || !window.AudioWorkletNode || !navigator.storage?.getDirectory) { $("app").style.visibility = "hidden"; $("openfile").disabled = true; return hint("이 브라우저에서는 쓸 수 없어요. iPhone은 iOS 17 이상의 Safari, Android와 PC는 최신 Chrome에서 열어 주세요.", true); }
   songs = (await allSongs()).sort((a, b) => a.added - b.added); paintSongs();
   await player.start(); requestAnimationFrame(frame);
+  remembered().then(handle => { if (handle && !folder) { folder = { name: handle.name, handle, songs: null }; if (!$("list").hidden) paintSongs(); return scan(); } });
   store.call("tidy", { keep: songs.map(s => s.id) }).catch(() => {});
   const last = songs.find(s => s.id === localStorage.last); if (last) await openSong(last);
 }
 const ready = begin(); ready.catch(e => hint(`시작하지 못했어요. ${e.message}`, true));
 window.stemmixer = { player, ready, openFiles, get song() { return song; }, get songs() { return songs; }, get tracks() { return tracks; } }; // 시험용
-if ("serviceWorker" in navigator && (location.hostname !== "localhost" || location.search.includes("sw"))) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+/* ---- 새 버전: 뒤에서 받아 두고, 버튼을 누르면 바꿈 ---- */
+const sw = "serviceWorker" in navigator && (location.hostname !== "localhost" || location.search.includes("sw")) ? navigator.serviceWorker : null;
+let reg = null, updating = false;
+const waiting = () => sw?.controller && reg?.waiting;
+function showUpdate(text) {
+  for (const b of document.querySelectorAll(".update")) { b.hidden = !waiting() && !updating; b.disabled = updating; }
+  $("updatetext").textContent = text ?? (updating ? "업데이트하는 중" : waiting() ? "업데이트" : reg?.installing && sw.controller ? "새 버전을 받는 중" : "새 버전 확인");
+}
+async function update() {
+  if (busy) return toast("곡을 여는 중이에요. 다 열린 뒤에 눌러 주세요.");
+  const next = waiting(); if (!next) return;
+  updating = true; showUpdate(); keepNow(); if (song) await saveSong(song).catch(() => {});
+  sw.addEventListener("controllerchange", () => { sessionStorage.updated = 1; location.reload(); }, { once: true }); next.postMessage("update");
+}
+function showVersion() {
+  showUpdate(); if (!sw?.controller) return;
+  const { port1, port2 } = new MessageChannel(); port1.onmessage = e => $("version").textContent = `버전 ${e.data}. 업데이트해도 곡과 믹스는 그대로 있어요.`; sw.controller.postMessage("version", [port2]);
+}
+const watch = () => {
+  const w = reg.installing; showUpdate(); w?.addEventListener("statechange", () => {
+    const early = w.state === "redundant" && !waiting() && !updating; // 방금 올려서 옛 파일이 섞여 옴
+    showUpdate(early ? "새 버전이 올라오는 중이에요. 1분쯤 뒤 다시 확인해요." : undefined); if (early) setTimeout(() => reg.update().catch(() => {}), 60000);
+  });
+};
+if (sw) sw.register("sw.js").then(r => { reg = r; $("about").hidden = false; reg.addEventListener("updatefound", watch); watch(); }).catch(() => {});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) reg?.update().catch(() => {}); });
+for (const b of document.querySelectorAll(".update")) b.onclick = update;
+$("updateset").onclick = async () => {
+  if (waiting()) return update();
+  showUpdate("확인하는 중"); try { await reg.update(); showUpdate(reg.installing || waiting() ? undefined : "최신 버전이에요"); } catch { showUpdate("확인하지 못했어요. 인터넷에 연결한 뒤 눌러 주세요."); }
+};
+if (sessionStorage.updated) { delete sessionStorage.updated; toast("새 버전으로 바뀌었어요."); }

@@ -17,7 +17,7 @@ export async function filesInZip(zip) {
   for (let i = 0, p = 0; i < count && p + 46 <= list.byteLength; i++) {
     const flags = u16(list, p + 8), method = u16(list, p + 10), packed = u32(list, p + 20), n = u16(list, p + 28), head = u32(list, p + 42);
     const path = nameOf(new Uint8Array(list.buffer, p + 46, n), flags & 0x800);
-    if (!path.endsWith("/")) files.push({ path, bytes: () => unpack(zip, { flags, method, packed, head }) });
+    if (!path.endsWith("/")) files.push({ path, mark: `${u32(list, p + 16)}`, bytes: () => unpack(zip, { flags, method, packed, head }) });
     p += 46 + n + u16(list, p + 30) + u16(list, p + 32);
   }
   return files;

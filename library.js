@@ -18,6 +18,7 @@ export const FULL = "저장 공간이 모자라요. 안 쓰는 곡을 지운 뒤
 
 /* 고른 파일 → 곡 묶음. ZIP은 곡 하나로도, 여러 곡으로도 봄 */
 export async function plan(files) {
+  for (const f of files) if (f.open && isZip(f.path)) f.file ??= await f.open();
   const zips = files.filter(f => isZip(f.path)), rest = files.filter(f => !isZip(f.path));
   const songs = songsIn(rest);
   for (const z of zips) songs.push(...songsIn(await filesInZip(z.file), z.path.split("/").at(-1).replace(/\.zip$/i, "")));
@@ -25,8 +26,12 @@ export async function plan(files) {
   return songs;
 }
 
+/* 같은 파일을 다시 연 것인지 알아보는 표시 */
+export const sourceOf = tracks => tracks.map(({ file }) => file.mark ?? (file.file ? `${file.file.size}.${file.file.lastModified}` : "")).join("|");
+
 /* 한 트랙씩 풀어서 바로 저장하므로 메모리에는 한 트랙만 올라감 */
-export async function bring(store, { title, tracks }, step = () => {}) {
+export async function bring(store, { title, tracks, from }, step = () => {}) {
+  for (const { file } of tracks) if (file.open) file.file = await file.open();
   if (tracks.length > MAX_TRACKS) throw new ImportError(`트랙이 ${tracks.length}개예요. ${MAX_TRACKS}개까지 열 수 있어요.`);
   const id = crypto.randomUUID(), decoder = new OfflineAudioContext(2, 1, RATE), peaks = []; let frames = 0;
   await store.call("create", { song: id, tracks: tracks.length });
@@ -38,7 +43,7 @@ export async function bring(store, { title, tracks }, step = () => {}) {
       frames = Math.max(frames, audio.length); peaks.push(await write(store, t, audio));
     }
     const bytes = await store.call("finish");
-    const song = { id, title, names: tracks.map(t => t.name), frames, peaks, bytes, added: Date.now() };
+    const song = { id, title, names: tracks.map(t => t.name), frames, peaks, bytes, source: sourceOf(tracks), from, added: Date.now() };
     await saveSong(song); return song;
   } catch (e) {
     await store.call("abort").catch(() => {}); await store.call("remove", { song: id }).catch(() => {});

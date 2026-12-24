@@ -36,6 +36,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .song svg { flex: none; color: var(--soft); }
 .p16go { height: 40px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line); font-size: 13.5px; font-weight: 600; flex: none; }
 
+.update { height: 40px; padding: 0 13px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 13.5px; font-weight: 650; flex: none; margin-right: 4px; }
+.list header .update { margin: 0 0 0 auto; } .update:disabled { opacity: .55; }
 .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--soft); flex: none; }
 
 /* 믹스 고르기 */
@@ -103,7 +105,8 @@ button { cursor: pointer; touch-action: manipulation; }
 .list .act p { flex: 1; text-align: left; padding: 0; font-size: 13.5px; }
 .list .act button { height: 42px; padding: 0 13px; border-radius: 10px; background: var(--chip); font-weight: 600; flex: none; } .list .act .go2 { background: var(--ink); color: var(--bg); } .list .act .del { background: var(--mute); color: var(--on-mute); }
 .empty { padding: 22px 2px; color: var(--soft); font-size: 14.5px; line-height: 1.6; }
-.openfile { width: 100%; margin-bottom: 8px; height: 52px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 650; }
+.opens { display: flex; gap: 8px; margin-bottom: 8px; }
+.openfile { flex: 3; min-width: 0; height: 52px; border-radius: 14px; background: var(--ink); color: var(--bg); font-weight: 650; } .openfile.plain { flex: 2; background: var(--chip); color: var(--ink); }
 .list p { white-space: pre-line; font-size: 13px; color: var(--soft); text-align: center; padding-bottom: 6px; } .list .bad { color: var(--mute); }
 
 /* 설정 */
@@ -122,3 +125,10 @@ button { cursor: pointer; touch-action: manipulation; }
 .toast { position: absolute; left: 50%; bottom: calc(var(--bottom) + 84px); transform: translateX(-50%); z-index: 8; max-width: calc(100% - 32px); padding: 11px 16px; border-radius: 12px; background: var(--ink); color: var(--bg); font-size: 14px; text-align: center; }
 .info { font-size: 13px; color: var(--soft); line-height: 1.6; } .info b { color: var(--ink); font-weight: 650; }
 .wait .go { opacity: .55; }
+#version { padding-top: 9px; }
+[hidden] { display: none !important; }
+.list .folder { position: sticky; top: 0; z-index: 1; background: var(--bg); gap: 6px; min-height: 52px; margin-top: 14px; flex-wrap: nowrap; } .list .folder b { padding-left: 2px; flex: 1; min-width: 0; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.small { height: 40px; padding: 0 12px; border-radius: 10px; background: var(--chip); font-size: 13.5px; font-weight: 600; flex: none; }
+.list .sub { min-height: 0; padding: 16px 2px 7px; font-size: 13px; font-weight: 650; color: var(--soft); } .list .none { font-size: 14px; color: var(--soft); padding: 0 2px; }
+.list .far .pick b { font-weight: 500; }
+.wide .head:has(.update:not([hidden])) { max-width: 400px; }
