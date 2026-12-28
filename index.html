@@ -34,6 +34,10 @@
     <section class="play" aria-label="재생">
       <div class="wave" id="wave"><canvas id="cv"></canvas></div>
       <div class="times"><b id="now"></b><span class="lp" id="lp"></span><span id="len"></span></div>
+      <div class="cut" id="cut" hidden>
+        <div role="group" aria-label="구간 시작"><button id="aless" aria-label="구간 시작을 0.1초 앞당기기">−</button><button class="spot" id="ahere"><small>여기부터</small><b id="atime"></b></button><button id="amore" aria-label="구간 시작을 0.1초 늦추기">+</button></div>
+        <div role="group" aria-label="구간 끝"><button id="bless" aria-label="구간 끝을 0.1초 앞당기기">−</button><button class="spot" id="bhere"><small>여기까지</small><b id="btime"></b></button><button id="bmore" aria-label="구간 끝을 0.1초 늦추기">+</button></div>
+      </div>
       <div class="keys">
         <button class="key named" id="loop"><svg width="30" height="25" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500V7a2.500 2.500 0 0 1 2.500-2.500h17A2.500 2.500 0 0 1 26 7v2.500M23 7l3 3 3-3"/><text x="4.500" y="21.500" font-size="11.500" font-weight="750" text-anchor="middle" fill="currentColor" stroke="none">A</text><text x="25.500" y="21.500" font-size="11.500" font-weight="750" text-anchor="middle" fill="currentColor" stroke="none">B</text></svg>구간 반복</button>
         <button class="key" id="prev" aria-label="이전 곡"><svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="5" width="2.600" height="14" rx="1.200"/><path d="M20 6.200v11.600a1 1 0 0 1-1.500.86L9 12.870a1 1 0 0 1 0-1.740l9.500-5.790A1 1 0 0 1 20 6.200Z"/></svg></button>
@@ -62,6 +66,7 @@
     <div class="body">
       <div><h3>화면</h3><button class="row" id="darkset" role="switch" aria-checked="false"><span>다크 모드</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="awakeset" role="switch"><span>재생하는 동안 화면 켜 두기</span><i class="switch" aria-hidden="true"></i></button><button class="row" id="liftset" role="switch"><span>아래쪽 띄우기<small>아래 버튼이 기기의 내비게이션 바에 가릴 때 켜세요</small></span><i class="switch" aria-hidden="true"></i></button></div>
       <div><h3>소리</h3><button class="row" id="basego"><span>기본 볼륨<small id="basetext"></small></span><svg width="16" height="16" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 3 4 4-4 4"/></svg></button></div>
+      <div><h3>다른 기기로 옮기기</h3><button class="row" id="sendgo"><span>내보내기<small>믹스, 재생목록, 원래 키와 BPM을 파일 하나로 만들어요. 소리는 들어가지 않아요</small></span></button><button class="row" id="takego"><span>가져오기<small>다른 기기에서 내보낸 파일을 골라요</small></span></button><p class="info" id="takesay" role="status"></p><div class="ask" id="takeask" hidden><button class="openfile" id="takeok">가져오기</button><button class="openfile plain" id="takeno">취소</button></div><input type="file" id="take" hidden accept=".txt,text/plain"></div>
       <div><h3>저장 공간</h3><p class="info" id="space"></p></div>
       <div id="about" hidden><h3>앱</h3><button class="row" id="updateset"><span id="updatetext">새 버전 확인</span></button><p class="info" id="version"></p><p class="info">키·템포 변경: Signalsmith Stretch (MIT)</p></div>
     </div>

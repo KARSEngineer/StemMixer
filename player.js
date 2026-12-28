@@ -90,6 +90,8 @@ export class Player extends EventTarget {
   /* 소리를 안 낼 때는 소리 장치를 꺼 둠 */
   doze() { clearTimeout(this.rest); this.rest = setTimeout(() => this.playing || this.ctx?.suspend().catch(() => {}), 600); }
   seek(s) { this.time = Math.max(0, Math.min(this.song.frames / RATE - .05, s)); this.asked = performance.now(); this.send({ seek: this.time * RATE }); this.say("move"); }
+  /* 지금 귀에 들리는 자리. 기기가 소리를 늦게 내는 만큼(블루투스면 더) 뺌 */
+  get ear() { return Math.max(0, this.time - (this.playing ? Math.min(.5, this.ctx?.outputLatency || 0) * this.tempo : 0)); }
   setLoop(loop) { this.loop = loop && { ...loop }; this.send({ loop: frames(this.loop) }); }
   /* 키는 반음, 템포는 배 */
   tune(key, tempo) { this.key = key; this.tempo = tempo; if (!this.wasm) this.arm(); this.send({ tune: { key, tempo } }); this.say("move"); }

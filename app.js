@@ -4,6 +4,8 @@ import { allowed, filesUnder, remember, remembered, songsInside } from "./folder
 import { TAG, VERSION } from "./version.js";
 import { KINDS, partOf } from "./names.js";
 import { dirOf, follow, readLists, shelves, swap, writeLists } from "./lists.js";
+import { filled } from "./tags.js";
+import { MoveError, baseOf, pack, pair, songOf, unpack, wear } from "./move.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, cls = "", text = "") => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
@@ -17,6 +19,7 @@ const toDb = x => x <= 0 ? -Infinity : x < .75 ? -48 * (1 - x / .75) ** 1.35 : (
 const fromDb = d => d === -Infinity ? 0 : d >= 0 ? .75 + Math.min(d, 12) / 48 : Math.max(0, .75 * (1 - (-d / 48) ** (1 / 1.35)));
 const dbText = d => d < -47 ? "-∞" : `${d > 0 ? "+" : ""}${Math.round(d * 2) / 2 || 0} dB`;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const tenths = s => { const n = Math.round(s * 10); return `${Math.floor(n / 600)}:${String(Math.floor(n / 10) % 60).padStart(2, "0")}.${n % 10}`; };
 const size = bytes => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)}GB` : `${Math.max(1, Math.round(bytes / 1e6))}MB`;
 const heard = t => !t.mute && (t.solo || !tracks.some(o => o.solo));
 const copy = list => list.map(t => ({ ...t }));
@@ -26,7 +29,7 @@ const fresh = name => ({ name, vol: 0, pan: 0, low: 0, mid: 0, high: 0, mute: fa
 const level = pick => tracks.forEach(t => Object.assign(t, { vol: pick(t), mute: false, solo: false }));
 const MIXES = { same: ["모두 같게", () => level(() => 0)], base: ["기본 볼륨", () => level(t => base[partOf(t.name)] ?? 0)] };
 /* 설정에서 고르는 파트별 dB. 0인 파트는 넣지 않음. 믹스가 '기본 볼륨'인 곡은 바꾼 값을 따라감 */
-let base = {}; try { for (const [k, v] of Object.entries(JSON.parse(localStorage.base ?? "{}"))) if (KINDS[k] && Number.isFinite(v)) base[k] = v; } catch { /* 처음부터 */ }
+let base = {}; try { base = baseOf(JSON.parse(localStorage.base ?? "{}")); } catch { /* 처음부터 */ }
 const based = () => Object.keys(base).length > 0;
 function choose(id) {
   if (MIXES[id]) MIXES[id][1](); else tracks = copy(id === "custom" ? custom : saved[id].tracks);
@@ -170,12 +173,13 @@ function showTune(on) { $("tune").hidden = !on; $("app").classList.toggle("tunin
 $("tunego").onclick = () => { showTune($("tune").hidden); if (player.tunable === false) toast("이 기기에서는 키와 템포를 바꿀 수 없어요. 브라우저를 최신 버전으로 업데이트해 보세요."); };
 $("tunereset").onclick = () => setTone({ key: 0, tempo: 1 });
 player.addEventListener("engine", () => paintTone());
-/* 누르고 있으면 이어서 바뀜 */
-for (const [id, act] of [["keydown", () => setTone({ key: tone.key - 1 })], ["keyup", () => setTone({ key: tone.key + 1 })], ["slower", () => nudge(-1)], ["faster", () => nudge(1)]]) {
-  let wait = 0, ran = false; const b = $(id), stop = () => clearTimeout(wait), more = () => { ran = true; act(); if (!b.disabled) wait = setTimeout(more, 110); };
-  b.onpointerdown = () => { stop(); ran = false; wait = setTimeout(more, 450); }; for (const type of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(type, stop);
-  b.oncontextmenu = e => e.preventDefault(); b.onclick = () => { stop(); if (!ran) act(); ran = false; };
+/* 누르고 있으면 이어서 바뀜. act에는 몇 번째 이어진 것인지 넘김(한 번 누르면 0) */
+function steady(id, act) {
+  let wait = 0, n = 0; const b = $(id), stop = () => clearTimeout(wait), more = () => { act(++n); if (!b.disabled) wait = setTimeout(more, 110); };
+  b.onpointerdown = () => { stop(); n = 0; wait = setTimeout(more, 450); }; for (const type of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(type, stop);
+  b.oncontextmenu = e => e.preventDefault(); b.onclick = () => { stop(); if (!n) act(0); n = 0; };
 }
+steady("keydown", () => setTone({ key: tone.key - 1 })); steady("keyup", () => setTone({ key: tone.key + 1 })); steady("slower", () => nudge(-1)); steady("faster", () => nudge(1));
 
 /* ---- 화면 그리기 ---- */
 const PAUSE = '<svg width="27" height="27" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="3.5" width="5" height="17" rx="1.2"/><rect x="14" y="3.5" width="5" height="17" rx="1.2"/></svg>';
@@ -187,7 +191,8 @@ function paint() {
   if (!naming) paintChips();
   rows.forEach(r => r.paint());
   $("loop").setAttribute("aria-pressed", loop.on); $("repeat").setAttribute("aria-pressed", repeat !== ""); $("repeatname").textContent = REPEAT[repeat]; $("once").style.display = repeat === "one" ? "" : "none";
-  $("lp").textContent = loop.on ? `${clock(loop.a)}~${clock(loop.b)} 반복` : "";
+  if ($("cut").hidden === loop.on) { $("cut").hidden = !loop.on; sizeRows(); }
+  $("lp").textContent = loop.on ? `${(loop.b - loop.a).toFixed(1)}초 반복` : ""; if (loop.on) { $("atime").textContent = tenths(loop.a); $("btime").textContent = tenths(loop.b); }
   if (face !== player.playing) { face = player.playing; for (const b of [$("go"), $("minigo")]) { b.innerHTML = face ? PAUSE : PLAY; b.setAttribute("aria-label", face ? "멈춤" : "재생"); } }
   bars = null; draw();
 }
@@ -278,23 +283,40 @@ player.after = () => {
   const next = repeat === "one" ? song : host.open ? null : follow(order(), song, 1, repeat === "all"); if (!next) return false;
   if (next === song) { player.play(); played(); } else openSong(next, true, { passing: true }); return true;
 };
+/* 구간 반복. 처음 누르면 지금 들리는 자리부터 20초 */
+const strayed = () => player.time < loop.a || player.time >= loop.b;
 $("loop").onclick = () => {
-  if (loop.on) loop.on = false; else if (parked) { loop.on = true; if (player.time < loop.a || player.time > loop.b) go(loop.a); } // 맞춰 둔 구간을 그대로
-  else { if (loop.a === null || player.time < loop.a || player.time > loop.b) { loop.a = Math.max(0, Math.min(player.time, length - 20)); loop.b = Math.min(length, loop.a + 20); } loop.on = true; }
+  if (loop.on) loop.on = false; else if (parked) { loop.on = true; if (strayed()) go(loop.a); } // 맞춰 둔 구간을 그대로
+  else { if (loop.a === null || strayed()) { loop.a = Math.max(0, Math.min(player.ear, length - 20)); loop.b = Math.min(length, loop.a + 20); } loop.on = true; }
   relooped();
 };
 function relooped() { parked = false; player.setLoop(loop.on ? loop : null); paint(); keep(); }
+/* 시작(a)이나 끝(b)을 옮김. push: 순서가 뒤집히면 다른 쪽도 같은 길이로 밀어냄 */
+const least = () => Math.min(1, length / 2);
+function edge(side, t, push = false) {
+  const long = loop.b - loop.a, min = least();
+  if (side === "a") { if (push && t > loop.b - min) loop.b = Math.min(length, t + long); loop.a = Math.max(0, Math.min(t, loop.b - min)); }
+  else { if (push && t < loop.a + min) loop.a = Math.max(0, t - long); loop.b = Math.min(length, Math.max(t, loop.a + min)); }
+}
+/* 듣다가 누르면 그 자리로. −와 +는 0.1초씩(오래 누르면 0.5초씩) 옮기고, 손을 떼면 바뀐 곳을 들려줌: 시작은 처음부터, 끝은 2초 앞부터 */
+$("ahere").onclick = () => { edge("a", player.ear, true); relooped(); };
+$("bhere").onclick = () => { edge("b", player.ear, true); relooped(); go(loop.a); };
+let settled = 0;
+function tweak(side, way, n) {
+  const now = loop; edge(side, Math.round((loop[side] + way * (n > 8 ? .5 : .1)) * 10) / 10); paint(); clearTimeout(settled);
+  settled = setTimeout(() => { if (loop !== now || !loop.on) return; relooped(); if (player.playing) go(side === "a" ? loop.a : Math.max(loop.a, loop.b - 2)); else if (strayed()) go(loop.a); }, 300);
+}
+for (const side of ["a", "b"]) { steady(`${side}less`, n => tweak(side, -1, n)); steady(`${side}more`, n => tweak(side, 1, n)); }
 let hold = null;
 const at = e => { const b = $("wave").getBoundingClientRect(); return Math.max(0, Math.min(length, (e.clientX - b.left) / b.width * length)); };
-const least = () => Math.min(1, length / 2);
-function drag(e) { const t = at(e); if (hold === "a") loop.a = Math.max(0, Math.min(t, loop.b - least())); else if (hold === "b") loop.b = Math.min(length, Math.max(t, loop.a + least())); else return go(t); paint(); }
+function drag(e) { const t = at(e); if (hold === "time") return go(t); edge(hold, t); paint(); }
 $("wave").addEventListener("pointerdown", e => {
   if (!song) return;
   const px = t => Math.abs(at(e) - t) / length * $("wave").clientWidth, a = px(loop.a), b = px(loop.b);
   hold = loop.on && Math.min(a, b) < 18 ? (a < b ? "a" : "b") : "time"; $("wave").setPointerCapture(e.pointerId); if (hold === "time") drag(e);
 });
 $("wave").addEventListener("pointermove", e => hold && drag(e));
-for (const type of ["pointerup", "pointercancel"]) $("wave").addEventListener(type, () => { if (hold && hold !== "time") relooped(); hold = null; });
+for (const type of ["pointerup", "pointercancel"]) $("wave").addEventListener(type, () => { if (hold && hold !== "time") { relooped(); if (strayed()) go(loop.a); } hold = null; });
 addEventListener("keydown", e => {
   if (!song || host.open || covered() || !$("settings").hidden || e.target.tagName === "INPUT") return;
   if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); play(); }
@@ -306,14 +328,14 @@ if (session) for (const [name, act] of [["play", () => play(true)], ["pause", ()
 /* 듣던 자리: 앱이 꺼졌다 켜져도 이어 듣게 적어 둠 */
 function mark() { if (song) localStorage.at = `${song.id} ${player.time.toFixed(1)}`; }
 setInterval(() => player.playing && mark(), 5000);
-function marked(s) { const [id, t] = (localStorage.at ?? "").split(" "); return id === s.id && t < s.frames / RATE - 1 ? Number(t) : undefined; }
+function marked(s) { const [id, t] = (localStorage.at ?? "").split(" "); return id === s.id ? Number(t) : undefined; }
 /* on: 바로 재생. passing: 목록에서 넘어온 곡. 구간 반복이 켜져 있으면 그 곡에서 멈춰 돌게 되므로 이번만 끔(parked).
    at: 시작할 자리. 없으면 처음이나 반복 구간의 처음. 열었으면 true */
 let parked = false;
 async function openSong(next, on = false, { passing = false, at } = {}) {
-  if (song) keepNow(); const kept = next.mix?.loop, from = at ?? (kept?.on && !passing ? kept.a : 0);
+  if (song) keepNow(); const kept = next.mix?.loop, from = at < next.frames / RATE - 1 ? at : kept?.on && !passing ? kept.a : 0;
   try { await player.open(next, on, next.mix, from); } catch (e) {
-    if (player.song !== next) return false; song = null; player.close(); showList("songs"); if (e.name === "NotFoundError") { delete next.source; delete next.from; saveSong(next); }
+    if (player.song !== next) return false; song = null; player.close(); if (host.open) showP16(false); showList("songs"); if (e.name === "NotFoundError") { delete next.source; delete next.from; saveSong(next); }
     toast(e.name === "NotFoundError" ? "저장해 둔 소리가 없어졌어요. 파일을 다시 열어 주세요." : e.name === "NoModificationAllowedError" ? "다른 창에서 이 곡을 열고 있어요. 그 창을 닫고 다시 눌러 주세요." : `곡을 열지 못했어요. ${e.message}`); return false;
   }
   if (player.song !== next) return false; // 그사이 다른 곡을 누름
@@ -429,11 +451,17 @@ function listRows() {
     const go = button("", () => showList(l.id), "pick"); go.append(make("b", "", l.name), make("span", "", `${l.items.length}곡, ${clock(have.reduce((n, s) => n + s.frames / RATE, 0))}${left ? `. ${left}곡은 아직 안 불러왔어요` : ""}`)); li.append(go); return li;
   });
 }
+/* 재생목록에 있지만 이 기기에 아직 없는 곡. 다른 기기에서 옮겨 온 것이면 폴더 이름이 다를 수 있어서 제목으로도 찾음 */
+const nameOf = key => awaited.find(w => w.key === key)?.title ?? key.slice(1).split("/").at(-1);
+function bringFar(key) {
+  const all = folder?.songs ?? [], f = all.find(x => `@${x.from}` === key || key.startsWith(`@${x.from}/`)) ?? all.find(x => x.title === nameOf(key));
+  f ? bringIn([{ ...f, alias: key }]) : toast(key.includes("/") ? "이 곡이 든 폴더를 '곡' 화면에서 다시 연결해 주세요." : "이 곡의 파일을 '곡' 화면에서 열어 주세요.");
+}
 function itemRows(l) {
   const rows = l.items.map(key => {
     const s = byId(key), out = button("목록에서 빼기", () => { l.items = l.items.filter(k => k !== key); editing = null; saveLists(); paintList(); });
-    const li = s ? songRow(s, () => playFrom(l.id, s), [out]) : farRow(key.slice(1), key.split("/").at(-1), "", () => { const f = folder?.songs?.find(x => `@${x.from}` === key || key.startsWith(`@${x.from}/`)); f ? bringIn([f]) : toast("이 곡이 든 폴더를 '곡' 화면에서 다시 연결해 주세요."); });
-    if (!s) { const what = editing?.id === key; li.append(icon(DOTS, `${key.split("/").at(-1)} 더 보기`, edit(key, what ? null : "menu"))); if (what) { const act = make("div", "act"); act.append(out); li.append(act); } }
+    const li = s ? songRow(s, () => playFrom(l.id, s), [out]) : farRow(key.slice(1), nameOf(key), "", () => bringFar(key));
+    if (!s) { const what = editing?.id === key; li.append(icon(DOTS, `${nameOf(key)} 더 보기`, edit(key, what ? null : "menu"))); if (what) { const act = make("div", "act"); act.append(out); li.append(act); } }
     li.dataset.key = key; li.insertBefore(grip(li, l), li.children[2] ?? null); return li;
   });
   if (!rows.length) rows.push(make("li", "empty", "아직 곡이 없어요. '곡 넣기'를 눌러 주세요."));
@@ -495,10 +523,11 @@ function putPicked() {
 
 /* ---- 불러오기: 줄을 세워 한 곡씩. 불러오는 동안 더 넣거나 뺄 수 있음 ---- */
 let busy = false, line = [], working = null, stopping = false, doing = "";
-const STOP = new Error("stop"), inLine = from => line.findIndex(j => j.from && (j.from === from || j.from.startsWith(`${from}/`)));
+const STOP = new Error("stop"), inLine = from => line.findIndex(j => j.alias === `@${from}` || j.from && (j.from === from || j.from.startsWith(`${from}/`)));
 function hint(text, bad = false) { $("openhint").textContent = text; $("openhint").classList.toggle("bad", bad); }
 $("stopopen").onclick = () => { stopping = true; line.splice(1); $("stopopen").disabled = true; hint("멈추고 있어요."); };
 async function openFiles(files) {
+  if (files.length === 1 && /\.(txt|json)$/i.test(files[0].path)) { $("setgo").onclick(); return offer(files[0].file); } // 다른 기기에서 옮겨 온 파일
   if (!files.length) return; showList("songs"); if (!busy) hint("파일을 확인하고 있어요."); let found;
   try { found = await plan(files); } catch (e) { return busy ? toast(e.message) : hint(e.message, true); }
   return bringIn(found);
@@ -506,24 +535,24 @@ async function openFiles(files) {
 function bringIn(some) { line.push(...some.filter(s => !s.from || inLine(s.from) < 0)); refresh(); return working ??= bringAll().finally(() => { working = null; if (line.length) bringIn([]); }); }
 async function bringAll() {
   busy = true; stopping = false; $("stopopen").hidden = $("stopopen").disabled = false; navigator.storage.persist?.().catch(() => {}); awake();
-  const bad = [], left = [], writer = new Store(); let last = null, count = 0, same = 0, done = 0; // 읽는 일과 나눔: 쓰기를 마무리하는 몇 초 동안 듣던 곡이 끊기지 않게
+  const bad = [], left = [], writer = new Store(); let last = null, count = 0, anew = 0, same = 0, done = 0; // 읽는 일과 나눔: 쓰기를 마무리하는 몇 초 동안 듣던 곡이 끊기지 않게
   while (line.length) {
     const job = line[0]; doing = "불러오는 중"; refresh();
     try {
       if (job.zip) {
         const inside = await plan([job.zip]), parts = inside.map(x => ({ ...x, from: inside.length > 1 ? `${job.from}/${x.title}` : job.from }));
-        settle(`@${job.from}`, ...parts.map(x => `@${x.from}`)); line.splice(0, 1, ...parts); if (stopping) break; continue;
+        for (const k of [`@${job.from}`, job.alias]) settle(k, ...parts.map(x => `@${x.from}`)); line.splice(0, 1, ...parts); if (stopping) break; continue;
       }
       if (job.dropped.length) left.push(`${job.title}: ${job.dropped.join(", ")}`);
       const source = sourceOf(job.tracks), twin = songs.find(x => job.from && x.from === job.from || x.source && x.source === source); // 다시 연 것이면 새로 생긴 곡만
       if (twin) { last = twin; same++; }
       else {
-        last = keepSong(await bring(writer, job, part => {
+        const next = await bring(writer, job, part => {
           if (stopping) throw STOP; doing = part < 1 ? `불러오는 중 ${Math.floor(part * 100)}%` : "저장하는 중"; const row = document.querySelector(".doing"); if (row) row.textContent = doing;
           hint(`${line.length + done > 1 ? `${done + 1}/${line.length + done}곡 ` : ""}${job.title} ${doing}`);
-        })); count++;
+        }), had = songs.length; last = await keepSong(next); count++; if (songs.length === had) anew++;
       }
-      if (job.from) settle(`@${job.from}`, last.id);
+      if (job.from) settle(`@${job.from}`, last.id); if (job.alias) settle(job.alias, last.id);
     } catch (e) {
       if (e === STOP) break;
       bad.push(`${job.title}: ${e instanceof ImportError ? e.message : e.name === "NotFoundError" || e.name === "NotAllowedError" ? "파일을 읽을 수 없어요. 폴더나 파일을 다시 골라 주세요." : `열지 못했어요. ${e.message}`}`);
@@ -533,16 +562,16 @@ async function bringAll() {
   }
   writer.close(); busy = false; line = []; $("stopopen").hidden = true; awake(); refresh();
   if (bad.length) hint(bad.join("\n"), true); else if (stopping) hint(count ? `그만 열었어요. ${count}곡은 목록에 있어요.` : "그만 열었어요.");
-  else if (count + same === 1 && !player.playing && !$("list").hidden && view === "songs" && !picking) { hint(""); setQueue(""); if (await openSong(last)) hideList(); }
-  else hint(!count ? same === 1 ? "이미 목록에 있는 곡이에요." : `${same}곡 모두 이미 목록에 있어요.` : same ? `새로 연 곡은 ${count}개예요. 이미 있던 ${same}곡은 그대로 뒀어요.` : count === 1 ? `'${last.title}'을 목록에 넣었어요.` : `${count}곡을 목록에 넣었어요.`);
+  else if (count + same === 1 && !player.playing && !$("list").hidden && view === "songs" && !picking) { hint(""); setQueue(""); if (last === song || await openSong(last)) hideList(); }
+  else hint(!count ? same === 1 ? "이미 목록에 있는 곡이에요." : `${same}곡 모두 이미 목록에 있어요.` : same ? `새로 연 곡은 ${count}개예요. 이미 있던 ${same}곡은 그대로 뒀어요.` : count === 1 ? anew ? `'${last.title}' 곡의 소리를 새 파일로 바꿨어요. 믹스는 그대로예요.` : `'${last.title}' 곡을 목록에 넣었어요.` : anew ? `${count}곡을 열었어요. 이미 있던 ${anew}곡은 소리만 새 파일로 바꿨어요.` : `${count}곡을 목록에 넣었어요.`);
   if (left.length) toast(`다른 파트와 소리가 겹치는 파일은 뺐어요. ${left.join(" / ")}`);
 }
-/* 제목과 트랙이 같은 곡을 다시 열면 소리만 바꾸고 믹스는 둠. 다른 폴더의 같은 제목은 다른 곡 */
-function keepSong(next) {
-  const old = songs.find(x => x.title === next.title && x.names.join("\n") === next.names.join("\n") && !(x.from && next.from && x.from !== next.from)); if (!old) { songs.push(next); return next; }
-  if (old === song) { keepNow(); player.close(); song = null; }
-  next.mix = old.mix; next.info = old.info; next.p16 = old.p16; next.added = old.added; next.from ??= old.from; saveSong(next); songs[songs.indexOf(old)] = next; settle(old.id, next.id);
-  dropSong(old.id).then(() => store.call("remove", { song: old.id })).catch(() => {}); return next;
+/* 제목과 트랙이 같은 곡을 다시 열면 소리만 바꾸고 믹스는 둠. 듣던 곡이면 그 자리에서 새 소리로 이어 감. 다른 폴더의 같은 제목은 다른 곡 */
+async function keepSong(next) {
+  const old = songs.find(x => x.title === next.title && x.names.join("\n") === next.names.join("\n") && !(x.from && next.from && x.from !== next.from)); if (!old) { songs.push(next); claim(next); return next; }
+  const live = old === song, on = player.playing, at = player.time; if (live) { keepNow(); song = null; }
+  next.mix = old.mix; next.info = filled(old.info, next.info); next.p16 = old.p16; next.added = old.added; next.from ??= old.from; saveSong(next); songs[songs.indexOf(old)] = next; settle(old.id, next.id);
+  if (live) await openSong(next, on, { at, passing: parked }); dropSong(old.id).then(() => store.call("remove", { song: old.id })).catch(() => {}); return next;
 }
 const picked = input => { const files = [...input.files].map(file => ({ path: file.webkitRelativePath || file.name, file })); input.value = ""; return files; };
 /* 태블릿: 크롬이 고르는 앱 대신 안드로이드의 파일 창을 바로 엶. 기기에 드라이브 앱이 있으면 그 창의 왼쪽 메뉴에 드라이브가 나옴 */
@@ -660,8 +689,50 @@ addEventListener("popstate", () => {
   steps();
 });
 $("setgo").onclick = async () => {
-  $("settings").hidden = false; $("awakeset").setAttribute("aria-checked", !localStorage.sleep); steps(); showVersion(); const e = await navigator.storage.estimate?.() ?? {}, used = songs.reduce((n, s) => n + s.bytes, 0);
+  $("settings").hidden = false; offer(null); $("awakeset").setAttribute("aria-checked", !localStorage.sleep); steps(); showVersion(); const e = await navigator.storage.estimate?.() ?? {}, used = songs.reduce((n, s) => n + s.bytes, 0);
   $("space").textContent = `곡 ${songs.length}개가 ${used ? size(used) : "0MB"}를 쓰고 있어요.${e.quota ? ` 이 앱은 ${size(Math.max(0, e.quota - e.usage))}까지 더 쓸 수 있어요.` : ""} 곡은 이 기기에만 저장되고, 곡 목록의 ⋯에서 지울 수 있어요.`;
+};
+/* ---- 다른 기기로 옮기기 ---- */
+/* awaited: 옮겨 왔지만 이 기기에 아직 없는 곡의 설정. 그 곡을 불러올 때 붙임. key는 재생목록에서 그 곡이 있는 자리 */
+let awaited = []; try { awaited = JSON.parse(localStorage.awaited ?? "[]").map(w => ({ ...songOf(w), key: w.key })).filter(w => w.title && w.key); } catch { /* 처음부터 */ }
+const saveAwaited = () => { localStorage.awaited = JSON.stringify(awaited); };
+function claim(s) {
+  const [w] = pair(awaited, [s]).keys(); if (!w) return;
+  wear(s, w, s.frames / RATE); saveSong(s).catch(() => {}); awaited = awaited.filter(x => x !== w); saveAwaited(); settle(w.key, s.id);
+}
+$("sendgo").onclick = async () => {
+  keepNow(); if (!songs.length && !awaited.length) return toast("아직 내보낼 곡이 없어요.");
+  const name = `StemMixer ${new Date().toLocaleDateString("sv")}.txt`, file = new File([pack([...songs, ...awaited], lists, base)], name, { type: "text/plain" }), then = "다른 기기의 '가져오기'에서 열어 주세요.";
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) try { await navigator.share({ files: [file] }); return toast(`보낸 파일을 ${then}`); } catch (e) { if (e.name === "AbortError") return; }
+  const a = make("a"); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast(`'${name}'로 저장했어요. ${then}`);
+};
+/* 고른 파일에 무엇이 들었는지 알리고 물어봄 */
+let offered = null;
+async function offer(file) {
+  offered = null; $("takeask").hidden = true; $("takesay").textContent = ""; if (!file) return; let d; try { d = unpack(await file.text()); } catch (e) { $("takesay").textContent = e instanceof MoveError ? e.message : "파일을 읽을 수 없어요. 드라이브의 파일이면 인터넷 연결을 확인하고 다시 골라 주세요."; return; }
+  const all = d.songs.filter(Boolean), here = pair(all, songs).size, twins = d.lists.filter(l => lists.some(x => x.name === l.name)).length;
+  $("takesay").textContent = [`${d.made ? `${new Date(d.made).toLocaleDateString("ko-KR", { month: "long", day: "numeric" })}에 내보낸 파일이에요. ` : ""}곡 ${all.length}개${d.lists.length ? `, 재생목록 ${d.lists.length}개` : ""}의 설정이 들어 있어요.`,
+    here && `이 기기에 있는 ${here}곡은 지금 믹스와 키·템포가 파일의 것으로 바뀌어요. 이름 붙여 저장한 믹스는 남아요.`, here < all.length && `이 기기에 없는 ${all.length - here}곡은 나중에 불러올 때 적용돼요.`, twins && "이름이 같은 재생목록은 파일의 것으로 바뀌어요.", Object.keys(d.base).some(k => d.base[k] !== base[k]) && "기본 볼륨도 파일의 것으로 바뀌어요."].filter(Boolean).join(" ");
+  offered = d; $("takeask").hidden = false; $("takeask").scrollIntoView({ block: "nearest" });
+}
+$("takego").onclick = async () => {
+  if (!tablet || !window.showOpenFilePicker) return $("take").click();
+  let h; try { [h] = await showOpenFilePicker({ id: "move" }); } catch (e) { return e.name === "AbortError" ? null : $("take").click(); }
+  offer({ text: async () => (await h.getFile()).text() });
+};
+$("take").onchange = () => { const [f] = picked($("take")); if (f) offer(f.file); };
+$("takeno").onclick = () => offer(null);
+$("takeok").onclick = async () => {
+  const d = offered; if (!d) return; offer(null); if (Object.keys(d.base).length) { base = d.base; rebased(); } keepNow();
+  const all = d.songs.filter(Boolean), here = pair(all, songs), keys = new Map(), known = (k, title = k.slice(1).split("/").at(-1)) => (songs.find(s => `@${s.from}` === k) ?? songs.find(s => s.title === title))?.id ?? k;
+  for (const m of all) {
+    const s = here.get(m); if (s) { wear(s, m, s.frames / RATE); saveSong(s).catch(() => {}); keys.set(m, s.id); continue; }
+    let key = `@${m.from ?? m.title}`; if (awaited.some(w => w.key === key && w.names.join("\n") !== m.names.join("\n"))) key += ` (${m.names.length}트랙)`; // 같은 곡을 4트랙과 6트랙으로 가지고 있을 때
+    awaited = [...awaited.filter(w => w.key !== key), { ...m, key }]; keys.set(m, known(key, m.title));
+  }
+  for (const l of d.lists) { const items = [...new Set(l.items.map(k => typeof k === "string" ? known(k) : keys.get(d.songs[k])))], old = lists.find(x => x.name === l.name); old ? old.items = items : lists.push({ id: crypto.randomUUID(), name: l.name, items }); }
+  saveAwaited(); saveLists(); refresh(); if (song && [...here.values()].includes(song)) { const now = song, at = player.time; song = null; if (await openSong(now, player.playing, { at }) && loop.on && strayed()) go(loop.a); } // song을 비워서 지금 믹스로 덮어쓰지 않게 함
+  toast(here.size ? `${here.size}곡에 적용했어요.${here.size < all.length ? ` 나머지 ${all.length - here.size}곡은 불러올 때 적용돼요.` : ""}` : "가져왔어요. 곡을 불러올 때 적용돼요.");
 };
 function setTheme(dark) {
   document.body.className = dark ? "dark" : ""; $("darkset").setAttribute("aria-checked", dark); localStorage.dark = dark ? 1 : ""; colors = null;
@@ -683,7 +754,7 @@ addEventListener("resize", layout);
 const host = window.p16host = {
   open: false, player, RATE, BUCKET, strip,
   get song() { return song; }, get loop() { return loop; }, get dark() { return document.body.classList.contains("dark"); },
-  relooped, play, save(state) { song.p16 = state; keep(); }, exit() { showP16(false); }, leave() { const b = host.window?.document.getElementById("leave"); b ? b.click() : showP16(false); }, side: 0,
+  relooped, play, save(state) { if (song) { song.p16 = state; keep(); } }, exit() { showP16(false); }, leave() { const b = host.window?.document.getElementById("leave"); b ? b.click() : showP16(false); }, side: 0,
 };
 function showP16(on) {
   document.querySelector(".p16")?.remove(); host.open = on; host.window = null; $("app").style.visibility = on ? "hidden" : "";
