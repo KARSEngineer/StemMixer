@@ -380,11 +380,11 @@ function draw() {
   g.fillStyle = col("--ink"); g.fillRect(X(time) - 1, 0, 2, h);
 }
 
-let shown = -1;
+let shown = "";
 function frame() {
-  if (shown !== player.time) { shown = player.time; draw(); }
+  const spot = `${Math.floor(player.time)} ${Math.round(player.time / LENGTH * $("wave").width)}`; if (shown !== spot) { shown = spot; draw(); }
   if (mode !== "store" && mode !== "recall") tracks.forEach((t, i) => chs[i].classList.toggle("sig", player.playing && player.levels[i] > .03 && !chosen(i)));
-  requestAnimationFrame(frame);
+  setTimeout(() => requestAnimationFrame(frame), player.playing ? 24 : 240);
 }
 const go = s => { player.seek(s); draw(); };
 /* 반복 구간은 기본 화면과 같이 씀 */

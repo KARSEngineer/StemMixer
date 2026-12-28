@@ -16,6 +16,7 @@ export class Store {
     this.worker.onmessage = ({ data }) => { const w = this.waiting.get(data.id); this.waiting.delete(data.id); data.error ? w.no(Object.assign(new Error(data.error.message), { name: data.error.name })) : w.yes(data.value); };
     this.worker.onerror = e => { for (const w of this.waiting.values()) w.no(new Error(e.message || "저장 공간을 쓸 수 없어요.")); this.waiting.clear(); };
   }
+  close() { this.worker.terminate(); }
   call(op, more = {}, move = []) { return new Promise((yes, no) => { const id = this.next++; this.waiting.set(id, { yes, no }); this.worker.postMessage({ op, id, ...more }, move); }); }
 }
 
@@ -48,6 +49,7 @@ export class Player extends EventTarget {
     this.arm();
     const { port1, port2 } = new MessageChannel(); await this.store.call("connect", { port: port2 }, [port2]);
     if (this.relay) this.pass(port1); else this.node.port.postMessage({ store: port1 }, [port1]);
+    if (!this.playing) this.doze();
   }
   /* 키·템포 엔진. 받지 못했으면 다음에 키나 템포를 바꿀 때 다시 받음. 엔진이 안 되는 기기면 tunable이 false */
   arm() {
@@ -63,9 +65,9 @@ export class Player extends EventTarget {
   send(m) { this.node?.port.postMessage(m); }
 
   /* on: 이어서 틀 곡. 기기에는 계속 재생 중으로 두어, 화면이 꺼져 있어도 다음 곡으로 넘어감 */
-  async open(song, on = false, { key = 0, tempo = 1 } = {}) {
+  async open(song, on = false, { key = 0, tempo = 1 } = {}, at = 0) {
     if (on) { this.send({ play: false }); this.begin(); } else this.pause();
-    this.song = song; this.key = key; this.tempo = tempo; this.time = 0; this.loop = null; this.levels = song.names.map(() => 0);
+    this.song = song; this.key = key; this.tempo = tempo; this.time = at; this.loop = null; this.levels = song.names.map(() => 0);
     await this.attach();
   }
   async attach() {
@@ -83,9 +85,10 @@ export class Player extends EventTarget {
     clearInterval(this.watch); this.watch = setInterval(() => this.check(), 1000);
   }
   pause() {
-    this.playing = false; clearInterval(this.watch); this.tag.pause(); this.send({ play: false }); clearTimeout(this.rest);
-    this.rest = setTimeout(() => this.playing || this.ctx?.suspend().catch(() => {}), 600);
+    this.playing = false; clearInterval(this.watch); this.tag.pause(); this.send({ play: false }); this.doze();
   }
+  /* 소리를 안 낼 때는 소리 장치를 꺼 둠 */
+  doze() { clearTimeout(this.rest); this.rest = setTimeout(() => this.playing || this.ctx?.suspend().catch(() => {}), 600); }
   seek(s) { this.time = Math.max(0, Math.min(this.song.frames / RATE - .05, s)); this.asked = performance.now(); this.send({ seek: this.time * RATE }); this.say("move"); }
   setLoop(loop) { this.loop = loop && { ...loop }; this.send({ loop: frames(this.loop) }); }
   /* 키는 반음, 템포는 배 */

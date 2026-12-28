@@ -1,6 +1,7 @@
 /* 모든 트랙을 같은 샘플 위치에서 읽어 한꺼번에 섞음.
    소리는 CHUNK 프레임씩 모든 트랙이 한 덩어리로 오므로, 늦게 와도 트랙끼리 어긋나지 않고 다 함께 기다림. */
 export const CHUNK = 16384;
+export const BUCKET = 4096; // 파형 한 칸의 프레임 수
 const FADE = 240;       // 멈춤, 이동, 반복 이음매에서 소리가 튀지 않게 줄였다 키우는 길이(5ms)
 const AHEAD = 10;       // 미리 읽어 두는 덩어리 수(약 3.4초)
 const REPORT = 1600;    // 화면에 알리는 간격(약 33ms)
@@ -48,6 +49,8 @@ class Strip {
   /* 한 번에 바뀌면 지직거리므로 조금씩 따라감 */
   step() { this.nl = toward(this.l, this.tl); this.nr = toward(this.r, this.tr); }
   settle() { this.l = this.nl; this.r = this.nr; }
+  /* 조용할 때는 바로 맞춤. 안 그러면 처음 0.07초 동안 소리가 작게 시작함 */
+  snap() { this.l = this.tl; this.r = this.tr; }
 }
 const toward = (a, b) => Math.abs(b - a) < 1e-4 ? b : a + (b - a) * .3;
 
@@ -146,7 +149,7 @@ export class Mixer {
   begin(at) { this.goal = at; this.pos = Math.max(0, at - ROLL); this.roll = at - this.pos; this.fed = 0; this.carry = 0; this.rise = FADE; this.marks = [{ at: 0, pos: this.pos }]; this.live = false; this.stretch.reset(this.key); }
 
   render(L, R) {
-    const len = L.length; L.fill(0); R.fill(0); this.stalled = false; this.main.step(); let ended = false;
+    const len = L.length; L.fill(0); R.fill(0); this.stalled = false; if (this.gate === 0) this.main.snap(); this.main.step(); let ended = false;
     if (this.kind !== this.want && this.jump === null) this.jump = this.heard();
     if (this.gate === 0 && this.jump !== null) { const at = this.jump; this.jump = null; this.flowing = false; this.kind = this.want; this.strips.forEach(s => s.reset()); this.main.reset(); if (this.kind) this.begin(at); else this.pos = at; this.fetch(); }
     if (this.n) ended = this.kind ? this.tuned(L, R, len) : this.direct(L, R, len);
@@ -158,7 +161,7 @@ export class Mixer {
     }
   }
   direct(L, R, len) {
-    let done = 0, ended = false; for (const s of this.strips) s.step();
+    let done = 0, ended = false; for (const s of this.strips) { if (this.gate === 0) s.snap(); s.step(); }
     while (done < len) {
       if (this.gate === 0 && (this.jump !== null || !this.playing)) break;
       const loop = this.loop && this.pos < this.loop.b ? this.loop : null, end = loop ? loop.b : this.frames, tail = loop ? end - FADE : end;
@@ -206,7 +209,7 @@ export class Mixer {
   feed(out) {
     const n = Math.floor(this.carry + out * this.tempo); if (!this.ready(n)) return false; this.carry += out * this.tempo - n;
     const { units: [a, b] } = this.stretch, two = this.two = !!(this.kind & 1) && this.fixed.some(Boolean); a.L.fill(0, 0, n); a.R.fill(0, 0, n); if (two) { b.L.fill(0, 0, n); b.R.fill(0, 0, n); }
-    if (this.fed === 0) for (const s of this.strips) { s.l = s.tl; s.r = s.tr; } // 아직 조용하므로 볼륨을 바로 맞춤
+    if (this.fed === 0) for (const s of this.strips) s.snap();
     for (const s of this.strips) s.step(); let done = 0;
     while (done < n && this.pos < this.frames) {
       const loop = this.fed + done >= this.roll && this.loop && this.pos < this.loop.b ? this.loop : null, end = loop ? loop.b : this.frames, at = this.pos % CHUNK, m = Math.min(n - done, CHUNK - at, end - this.pos);

@@ -1,11 +1,13 @@
 /* 곡 목록과 곡마다의 설정(IndexedDB), 파일 가져오기 */
-import { CHUNK } from "./worklet.js";
+import { BUCKET, CHUNK } from "./worklet.js";
 import { RATE } from "./player.js";
+import { SEAM, cut } from "./mp3.js";
 import { MAX_TRACKS, isZip, songsIn } from "./names.js";
 import { filesInZip } from "./zip.js";
 
-export const BUCKET = 4096; // 파형 한 칸의 프레임 수
-const BATCH = 16;
+export { BUCKET };
+const BATCH = 60;   // 한 번에 넘겨서 쓰는 덩어리 수(20초쯤)
+const TOGETHER = 3; // 함께 푸는 조각 수. 넷부터는 거의 빨라지지 않고 메모리만 더 씀
 
 const db = new Promise((yes, no) => { const r = indexedDB.open("stemmixer", 1); r.onupgradeneeded = () => r.result.createObjectStore("songs", { keyPath: "id" }); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
 const on = async (mode, use) => { const t = (await db).transaction("songs", mode), r = use(t.objectStore("songs")); return new Promise((yes, no) => { t.oncomplete = () => yes(r.result); t.onabort = t.onerror = () => no(t.error); }); };
@@ -14,6 +16,7 @@ export const saveSong = song => on("readwrite", s => s.put(song));
 export const dropSong = id => on("readwrite", s => s.delete(id));
 
 export class ImportError extends Error {}
+class Unreadable extends Error {}
 export const FULL = "저장 공간이 모자라요. 안 쓰는 곡을 지운 뒤 다시 열어 주세요.";
 
 /* 고른 파일 → 곡 묶음. ZIP은 곡 하나로도, 여러 곡으로도 봄 */
@@ -29,7 +32,7 @@ export async function plan(files) {
 /* 같은 파일을 다시 연 것인지 알아보는 표시 */
 export const sourceOf = tracks => tracks.map(({ file }) => file.mark ?? (file.file ? `${file.file.size}.${file.file.lastModified}` : "")).join("|");
 
-/* 한 트랙씩 풀어서 바로 저장하므로 메모리에는 한 트랙만 올라감 */
+/* 한 트랙씩 풀어서 바로 저장하므로 메모리에는 한 트랙(MP3는 몇 조각)만 올라감. step에는 얼마나 됐는지(0~1)를 알림 */
 export async function bring(store, { title, tracks, from }, step = () => {}) {
   for (const { file } of tracks) if (file.open) file.file = await file.open();
   if (tracks.length > MAX_TRACKS) throw new ImportError(`트랙이 ${tracks.length}개예요. ${MAX_TRACKS}개까지 열 수 있어요.`);
@@ -37,10 +40,11 @@ export async function bring(store, { title, tracks, from }, step = () => {}) {
   await store.call("create", { song: id, tracks: tracks.length });
   try {
     for (const [t, { name, file }] of tracks.entries()) {
-      step(t, tracks.length);
-      const bytes = file.bytes ? await file.bytes() : await file.file.arrayBuffer(); let audio;
-      try { audio = await decoder.decodeAudioData(bytes); } catch { throw new ImportError(`'${name}' 파일을 읽을 수 없어요. 이 기기가 모르는 형식이거나 손상된 파일이에요.`); }
-      frames = Math.max(frames, audio.length); peaks.push(await write(store, t, audio));
+      const say = part => step((t + part) / tracks.length); say(0);
+      const bytes = file.bytes ? await file.bytes() : await file.file.arrayBuffer(); let done;
+      try { done = await inPieces(store, decoder, t, bytes, say) ?? await whole(store, decoder, t, bytes, say); }
+      catch (e) { throw e instanceof Unreadable ? new ImportError(`'${name}' 파일을 읽을 수 없어요. 이 기기가 모르는 형식이거나 손상된 파일이에요.`) : e; }
+      frames = Math.max(frames, done.frames); peaks.push(done.peaks);
     }
     const bytes = await store.call("finish");
     const song = { id, title, names: tracks.map(t => t.name), frames, peaks, bytes, source: sourceOf(tracks), from, added: Date.now() };
@@ -51,18 +55,31 @@ export async function bring(store, { title, tracks, from }, step = () => {}) {
   }
 }
 
-async function write(store, track, audio) {
-  const L = audio.getChannelData(0), R = audio.numberOfChannels > 1 ? audio.getChannelData(1) : L, n = audio.length, peaks = new Uint8Array(Math.ceil(n / BUCKET));
-  const pcm = x => { const v = Math.round(x * 32768); return v > 32767 ? 32767 : v < -32768 ? -32768 : v; };
-  for (let first = 0; first * CHUNK < n; first += BATCH) {
-    const from = first * CHUNK, count = Math.min(BATCH, Math.ceil((n - from) / CHUNK)), data = new Int16Array(count * CHUNK * 2), to = Math.min(n, from + count * CHUNK);
-    for (let i = from, o = 0; i < to; i++) { data[o++] = pcm(L[i]); data[o++] = pcm(R[i]); }
-    await store.call("write", { track, first, data: data.buffer }, [data.buffer]);
-  }
-  for (let b = 0; b < peaks.length; b++) {
-    let sum = 0; const from = b * BUCKET, to = Math.min(n, from + BUCKET);
-    for (let i = from; i < to; i += 4) sum += L[i] * L[i] + R[i] * R[i];
-    peaks[b] = Math.min(255, Math.round(Math.sqrt(sum / ((to - from) / 4 * 2)) * 512));
-  }
-  return peaks;
+const decode = (decoder, bytes) => decoder.decodeAudioData(bytes).catch(() => { throw new Unreadable(); });
+const sides = audio => audio.numberOfChannels > 1 ? [audio.getChannelData(0), audio.getChannelData(1)] : [audio.getChannelData(0)];
+/* 푼 소리의 [from, to)를 first번째 덩어리부터 씀 */
+async function put(store, track, first, from, to, both, peaks) {
+  const [L, R] = both.map(x => x.slice(from, to)); peaks.set(await store.call("write", { track, first, L, R }, R ? [L.buffer, R.buffer] : [L.buffer]), first * CHUNK / BUCKET);
+}
+
+async function whole(store, decoder, track, bytes, say) {
+  const audio = await decode(decoder, bytes), n = audio.length, both = sides(audio), peaks = new Uint8Array(Math.ceil(n / BUCKET));
+  for (let first = 0; first * CHUNK < n; first += BATCH) { say(first * CHUNK / n); await put(store, track, first, first * CHUNK, Math.min(n, (first + BATCH) * CHUNK), both, peaks); }
+  return { frames: n, peaks };
+}
+
+/* MP3를 잘라서 풂. 자를 수 없거나 이음매가 맞지 않으면(브라우저마다 푸는 방법이 달라서) null. 그때는 통째로 */
+async function inPieces(store, decoder, track, bytes, say) {
+  const file = new Uint8Array(bytes), plan = cut(file, RATE); if (!plan) return null;
+  const { length, pieces } = plan, peaks = new Uint8Array(Math.ceil(length / BUCKET)), heads = [], tails = [], left = [...pieces.entries()]; let done = 0, wrong = null, same = true;
+  const meet = k => { const a = tails[k], b = heads[k + 1]; if (a && b && a.some((v, i) => Math.abs(v - b[i]) > .002)) same = false; };
+  const run = async () => {
+    while (left.length && same && !wrong) try {
+      const [k, p] = left.shift(), audio = await decode(decoder, bytes.slice(p.from, p.to)), end = p.at + p.count; if (Math.abs(audio.length - p.long) > 2) { same = false; break; }
+      const both = sides(audio); heads[k] = both[0].slice(p.at, p.at + SEAM); tails[k] = both[0].slice(end, end + SEAM); meet(k - 1); meet(k); if (!same) break;
+      await put(store, track, p.first, p.at, end, both, peaks); say(++done / pieces.length);
+    } catch (e) { if (e instanceof Unreadable) same = false; else wrong ??= e; }
+  };
+  await Promise.all(Array.from({ length: TOGETHER }, run)); if (wrong) throw wrong;
+  return same ? { frames: length, peaks } : null;
 }
