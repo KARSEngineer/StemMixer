@@ -134,13 +134,13 @@ function paintChips() {
 
 /* ---- 키와 템포: 곡마다 따로. song.info: 직접 적은 원래 키(root 0~11, minor)와 bpm, song.found: 소리에서 알아낸 것(구간별) ---- */
 const KEYS = 12, SLOW = .5, FAST = 1.5, signed = n => `${n > 0 ? "+" : ""}${n}`, percent = () => `${Math.round(tone.tempo * 100)}%`;
-const MAJOR = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"], MINOR = ["Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm"]; // StemSplitter와 같은 표기
+const FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"], SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], toneNames = minor => (localStorage.sharp ? SHARP : FLAT).map(n => minor ? `${n}m` : n); // 설정에서 고름. 기본은 b
 /* 지금 자리의 값. 그 구간이 불명확하면 분명한 구간 가운데 가장 긴 것 */
 const here = (list, k) => { const clear = (list ?? []).filter(s => s[k] !== undefined); return clear.find(s => player.time >= s.start && player.time < s.end) ?? clear.sort((a, b) => b.end - b.start - (a.end - a.start))[0]; };
 const round = bpm => Math.abs(bpm - Math.round(bpm)) < .3 ? Math.round(bpm) : Math.round(bpm * 10) / 10; // StemSplitter와 같은 표기
 const heardIn = s => { const k = here(s.found?.key, "root"), t = here(s.found?.tempo, "bpm"); return { ...k && { root: k.root, minor: k.minor }, ...t && { bpm: round(t.bpm) } }; };
 /* 적은 것이 먼저, 없으면 알아낸 것 */
-const info = () => { const all = filled(song?.info, song ? heardIn(song) : {}); return all.root === undefined && song?.info?.minor ? { ...all, minor: true } : all; }, keyName = (up = 0) => info().root === undefined ? "" : (info().minor ? MINOR : MAJOR)[(info().root + up + 24) % 12];
+const info = () => { const all = filled(song?.info, song ? heardIn(song) : {}); return all.root === undefined && song?.info?.minor ? { ...all, minor: true } : all; }, keyName = (up = 0) => info().root === undefined ? "" : toneNames(info().minor)[(info().root + up + 24) % 12];
 const bpmNow = () => Math.round(info().bpm * tone.tempo * 10) / 10, inBpm = () => !!info().bpm && localStorage.unit !== "percent";
 /* 템포를 이 BPM으로. 원래 BPM에 소수가 있어도 가까우면 원래 빠르기로 */
 const toBpm = to => setTone({ tempo: Math.abs(to - info().bpm) < .5 ? 1 : to / info().bpm });
@@ -165,7 +165,7 @@ $("asbpm").onclick = () => { localStorage.unit = "bpm"; paintTone(); if (!info()
 function tell(more) { song.info = { ...song.info, ...more }; for (const k in song.info) if (song.info[k] === undefined) delete song.info[k]; paintInfo(); paintTone(); keep(); }
 function paintInfo() {
   const { root, minor = false } = info(), own = song.info ?? {}, auto = heardIn(song); $("bpm").placeholder = auto.bpm ?? "예: 120"; $("infofrom").textContent = studying === song ? "소리에서 키와 BPM을 알아내고 있어요. 직접 적어도 돼요." : auto.root === undefined && !auto.bpm ? "소리만으로는 알 수 없었어요. 적어 두면 이 곡에 저장돼요." : "소리를 분석한 값이에요. 다르면 고쳐 주세요. 고친 값은 이 곡에 저장돼요."; $("infotitle").textContent = song.title; $("major").setAttribute("aria-pressed", !minor); $("minor").setAttribute("aria-pressed", minor);
-  $("roots").replaceChildren(...(minor ? MINOR : MAJOR).map((n, i) => { const b = make("button", "chip", n); b.setAttribute("aria-pressed", root === i); b.onclick = () => tell(own.root === i ? { root: undefined, minor: undefined } : { root: i, minor: minor || undefined }); return b; }));
+  $("roots").replaceChildren(...toneNames(minor).map((n, i) => { const b = make("button", "chip", n); b.setAttribute("aria-pressed", root === i); b.onclick = () => tell(own.root === i ? { root: undefined, minor: undefined } : { root: i, minor: minor || undefined }); return b; }));
 }
 function showInfo() { paintInfo(); $("bpm").value = song.info?.bpm ?? ""; $("bpmsay").textContent = ""; $("info").hidden = false; steps(); }
 $("infogo").onclick = showInfo; $("infoback").onclick = () => up(); $("major").onclick = () => tell({ root: info().root, minor: undefined }); $("minor").onclick = () => tell({ root: info().root, minor: true });
@@ -681,6 +681,9 @@ $("awakeset").onclick = () => { localStorage.sleep = localStorage.sleep ? "" : 1
 const LIFT = 56, lifted = () => localStorage.lift ? LIFT : 0;
 function setLift(on) { localStorage.lift = on ? 1 : ""; $("phone").style.setProperty("--lift", `${lifted()}px`); $("liftset").setAttribute("aria-checked", on); layout(); }
 $("liftset").onclick = () => setLift(!localStorage.lift);
+/* 키 이름을 b로 볼지 #으로 볼지 */
+function setSharp(on) { localStorage.sharp = on ? 1 : ""; $("flat").setAttribute("aria-pressed", !on); $("sharp").setAttribute("aria-pressed", !!on); $("signtext").textContent = (on ? SHARP : FLAT).filter(n => n[1]).join(", "); paintTone(); }
+$("flat").onclick = () => setSharp(false); $("sharp").onclick = () => setSharp(true);
 
 /* 휴대폰의 뒤로 버튼: 믹서 → 목록 → 나가기로 한 단계씩. 안드로이드는 첫 화면에서 뒤로 가면 앱을 숨기지 않고 닫아서
    재생도 끊기므로, 재생 중에는 먼저 알리고 5초 안에 한 번 더 눌러야 나감 */
@@ -792,7 +795,7 @@ $("p16go").onclick = () => showP16(true);
 /* ---- 시작 ---- */
 if (localStorage.dark) setTheme(true);
 async function begin() {
-  showTune(!!localStorage.tune); setLift(!!localStorage.lift);
+  showTune(!!localStorage.tune); setLift(!!localStorage.lift); setSharp(!!localStorage.sharp);
   if (!isSecureContext || !window.AudioWorkletNode || !navigator.storage?.getDirectory) { $("app").style.visibility = "hidden"; $("openfile").disabled = true; return hint("이 브라우저에서는 쓸 수 없어요. iPhone은 iOS 17 이상의 Safari, Android와 PC는 최신 Chrome에서 열어 주세요.", true); }
   songs = (await allSongs()).sort((a, b) => a.added - b.added); if (!listOf(queue)) queue = ""; showList("songs");
   await player.start(); requestAnimationFrame(frame);
