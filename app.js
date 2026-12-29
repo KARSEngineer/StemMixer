@@ -4,8 +4,8 @@ import { allowed, filesUnder, remember, remembered, songsInside } from "./folder
 import { TAG, VERSION } from "./version.js";
 import { KINDS, partOf } from "./names.js";
 import { dirOf, follow, readLists, shelves, swap, writeLists } from "./lists.js";
-import { filled } from "./tags.js";
-import { MoveError, baseOf, pack, pair, songOf, unpack, wear } from "./move.js";
+import { FOUND } from "./analyze.js";
+import { MoveError, baseOf, filled, pack, pair, songOf, unpack, wear } from "./move.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, cls = "", text = "") => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
@@ -132,10 +132,15 @@ function paintChips() {
   if (on && shown !== mix) { box.scrollLeft = Math.max(0, last.offsetLeft + last.offsetWidth - box.offsetLeft - box.clientWidth + 16); shown = mix; }
 }
 
-/* ---- 키와 템포: 곡마다 따로. song.info: 적어 둔 원래 키(root 0~11, minor)와 bpm ---- */
+/* ---- 키와 템포: 곡마다 따로. song.info: 직접 적은 원래 키(root 0~11, minor)와 bpm, song.found: 소리에서 알아낸 것(구간별) ---- */
 const KEYS = 12, SLOW = .5, FAST = 1.5, signed = n => `${n > 0 ? "+" : ""}${n}`, percent = () => `${Math.round(tone.tempo * 100)}%`;
 const MAJOR = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"], MINOR = ["Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm"]; // StemSplitter와 같은 표기
-const info = () => song?.info ?? {}, keyName = (up = 0) => info().root === undefined ? "" : (info().minor ? MINOR : MAJOR)[(info().root + up + 24) % 12];
+/* 지금 자리의 값. 그 구간이 불명확하면 분명한 구간 가운데 가장 긴 것 */
+const here = (list, k) => { const clear = (list ?? []).filter(s => s[k] !== undefined); return clear.find(s => player.time >= s.start && player.time < s.end) ?? clear.sort((a, b) => b.end - b.start - (a.end - a.start))[0]; };
+const round = bpm => Math.abs(bpm - Math.round(bpm)) < .3 ? Math.round(bpm) : Math.round(bpm * 10) / 10; // StemSplitter와 같은 표기
+const heardIn = s => { const k = here(s.found?.key, "root"), t = here(s.found?.tempo, "bpm"); return { ...k && { root: k.root, minor: k.minor }, ...t && { bpm: round(t.bpm) } }; };
+/* 적은 것이 먼저, 없으면 알아낸 것 */
+const info = () => { const all = filled(song?.info, song ? heardIn(song) : {}); return all.root === undefined && song?.info?.minor ? { ...all, minor: true } : all; }, keyName = (up = 0) => info().root === undefined ? "" : (info().minor ? MINOR : MAJOR)[(info().root + up + 24) % 12];
 const bpmNow = () => Math.round(info().bpm * tone.tempo * 10) / 10, inBpm = () => !!info().bpm && localStorage.unit !== "percent";
 /* 템포를 이 BPM으로. 원래 BPM에 소수가 있어도 가까우면 원래 빠르기로 */
 const toBpm = to => setTone({ tempo: Math.abs(to - info().bpm) < .5 ? 1 : to / info().bpm });
@@ -148,27 +153,41 @@ function setTone({ key = tone.key, tempo = tone.tempo }) {
 function paintTone() {
   const { key } = tone, off = player.tunable === false, was = keyName(), { bpm } = info(), changed = key !== 0 || tone.tempo !== 1, keys = was && key ? `${was} → ${keyName(key)}` : was, unit = inBpm();
   const now = [keys || key && `키 ${signed(key)}`, unit || bpm && tone.tempo === 1 ? `${bpmNow()} BPM` : tone.tempo !== 1 && percent()].filter(Boolean);
-  const open = !$("tune").hidden, all = now.join(" · "); $("tunego").textContent = !open && all || "키·템포"; $("tunego").setAttribute("aria-label", ["키·템포", all].filter(Boolean).join(", ")); $("tunego").setAttribute("aria-pressed", changed); $("tunego").setAttribute("aria-expanded", open); // 펼치면 바로 아래에 나오므로 짧게
+  const open = !$("tune").hidden, all = now.join(" · "); $("tunego").textContent = !open && (all || studying && studying === song && "분석 중") || "키·템포"; $("tunego").setAttribute("aria-label", ["키·템포", all].filter(Boolean).join(", ")); $("tunego").setAttribute("aria-pressed", changed); $("tunego").setAttribute("aria-expanded", open); // 펼치면 바로 아래에 나오므로 짧게
   $("keynow").replaceChildren(keys || signed(key), ...keys && key ? [make("small", "", signed(key))] : []); tempo.paint(); tempo.lastChild.textContent = tempoText();
-  $("infotext").textContent = was || bpm ? `원래 ${[was, bpm && `${bpm} BPM`].filter(Boolean).join(" · ")}` : "원래 키·BPM 적기"; $("aspercent").setAttribute("aria-pressed", !unit); $("asbpm").setAttribute("aria-pressed", unit);
+  $("infotext").textContent = was || bpm ? `원래 ${[was, bpm && `${bpm} BPM`].filter(Boolean).join(" · ")}` : studying && studying === song ? "키·BPM 알아내는 중" : "원래 키·BPM 적기"; $("aspercent").setAttribute("aria-pressed", !unit); $("asbpm").setAttribute("aria-pressed", unit);
   $("slower").setAttribute("aria-label", `템포 ${unit ? "1 BPM" : "1%"} 느리게`); $("faster").setAttribute("aria-label", `템포 ${unit ? "1 BPM" : "1%"} 빠르게`);
   $("keydown").disabled = off || key === -KEYS; $("keyup").disabled = off || key === KEYS; $("slower").disabled = off || tone.tempo === SLOW; $("faster").disabled = off || tone.tempo === FAST; $("tunereset").disabled = !changed;
 }
 $("aspercent").onclick = () => { localStorage.unit = "percent"; paintTone(); };
 $("asbpm").onclick = () => { localStorage.unit = "bpm"; paintTone(); if (!info().bpm) { showInfo(); $("bpm").focus(); } };
 /* 원래 키와 BPM 적기 */
-function tell(more) { song.info = { ...info(), ...more }; for (const k in song.info) if (song.info[k] === undefined) delete song.info[k]; paintInfo(); paintTone(); keep(); }
+function tell(more) { song.info = { ...song.info, ...more }; for (const k in song.info) if (song.info[k] === undefined) delete song.info[k]; paintInfo(); paintTone(); keep(); }
 function paintInfo() {
-  const { root, minor = false } = info(); $("infotitle").textContent = song.title; $("major").setAttribute("aria-pressed", !minor); $("minor").setAttribute("aria-pressed", minor);
-  $("roots").replaceChildren(...(minor ? MINOR : MAJOR).map((n, i) => { const b = make("button", "chip", n); b.setAttribute("aria-pressed", root === i); b.onclick = () => tell({ root: root === i ? undefined : i }); return b; }));
+  const { root, minor = false } = info(), own = song.info ?? {}, auto = heardIn(song); $("bpm").placeholder = auto.bpm ?? "예: 120"; $("infofrom").textContent = studying === song ? "소리에서 키와 BPM을 알아내고 있어요. 직접 적어도 돼요." : auto.root === undefined && !auto.bpm ? "소리만으로는 알 수 없었어요. 적어 두면 이 곡에 저장돼요." : "소리를 분석한 값이에요. 다르면 고쳐 주세요. 고친 값은 이 곡에 저장돼요."; $("infotitle").textContent = song.title; $("major").setAttribute("aria-pressed", !minor); $("minor").setAttribute("aria-pressed", minor);
+  $("roots").replaceChildren(...(minor ? MINOR : MAJOR).map((n, i) => { const b = make("button", "chip", n); b.setAttribute("aria-pressed", root === i); b.onclick = () => tell(own.root === i ? { root: undefined, minor: undefined } : { root: i, minor: minor || undefined }); return b; }));
 }
-function showInfo() { paintInfo(); $("bpm").value = info().bpm ?? ""; $("bpmsay").textContent = ""; $("info").hidden = false; steps(); }
-$("infogo").onclick = showInfo; $("infoback").onclick = () => up(); $("major").onclick = () => tell({ minor: undefined }); $("minor").onclick = () => tell({ minor: true });
+function showInfo() { paintInfo(); $("bpm").value = song.info?.bpm ?? ""; $("bpmsay").textContent = ""; $("info").hidden = false; steps(); }
+$("infogo").onclick = showInfo; $("infoback").onclick = () => up(); $("major").onclick = () => tell({ root: info().root, minor: undefined }); $("minor").onclick = () => tell({ root: info().root, minor: true });
 $("bpm").oninput = () => {
   const text = $("bpm").value.trim().replace(",", "."), n = Math.round(Number(text) * 10) / 10, ok = n >= 20 && n <= 400;
   $("bpmsay").textContent = text && !ok && (text.length > 2 || !(Number(text) > 0)) ? "20부터 400까지의 숫자로 적어 주세요." : ""; tell({ bpm: ok ? n : undefined });
 };
 $("bpm").onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") $("bpm").blur(); };
+/* 소리에서 키와 BPM 알아내기: 뒤에서 한 곡씩. 지금 곡이 먼저이고, 불러오는 동안에는 지금 곡만 */
+let studying = null, scholar = null; const failed = new Set(), unknown = s => s.found?.v !== FOUND && !failed.has(s.id);
+function study() {
+  if (studying && studying !== song && song && unknown(song)) { scholar.terminate(); scholar = studying = null; } // 듣는 곡부터
+  if (studying) return; const s = song && unknown(song) ? song : busy ? null : songs.find(unknown); if (!s) { scholar?.terminate(); scholar = null; return; }
+  if (!scholar) { scholar = new Worker(new URL("./analyze-worker.js", import.meta.url), { type: "module" }); scholar.onmessage = ({ data }) => studied(data); scholar.onerror = e => { e.preventDefault(); scholar.terminate(); scholar = null; studied({ error: e.message }); }; }
+  studying = s; scholar.postMessage({ id: s.id, names: s.names, frames: s.frames, powers: s.peaks.map(p => p.reduce((n, v) => n + v * v, 0)) }); if (s === song) paintTone();
+}
+function studied({ id = studying?.id, found }) {
+  if (!studying || id !== studying.id) return; const s = studying; studying = null; if (!found) failed.add(s.id); else if (songs.includes(s)) { s.found = found; saveSong(s).catch(() => {}); }
+  if (s === song) { paintTone(); if (!$("info").hidden) paintInfo(); } study();
+}
+let part = ""; // 지금 구간의 값. 바뀌면 다시 그림
+function followPart() { const { root, minor, bpm } = heardIn(song), now = `${root} ${minor} ${bpm}`; if (now !== part) { part = now; paintTone(); if (!$("info").hidden) paintInfo(); } }
 function showTune(on) { $("tune").hidden = !on; $("app").classList.toggle("tuning", on); localStorage.tune = on ? 1 : ""; paintTone(); sizeRows(); }
 $("tunego").onclick = () => { showTune($("tune").hidden); if (player.tunable === false) toast("이 기기에서는 키와 템포를 바꿀 수 없어요. 브라우저를 최신 버전으로 업데이트해 보세요."); };
 $("tunereset").onclick = () => setTone({ key: 0, tempo: 1 });
@@ -232,7 +251,7 @@ function paintMini() {
 function frame() {
   if (song && !host.open && covered()) paintMini();
   if (song && !host.open && !covered()) {
-    const spot = `${Math.floor(player.time)} ${Math.round(player.time / length * $("cv").width)}`; if (drawn !== spot) { drawn = spot; draw(); } // 재생선이 한 칸이라도 움직였을 때만
+    const spot = `${Math.floor(player.time)} ${Math.round(player.time / length * $("cv").width)}`; if (drawn !== spot) { drawn = spot; draw(); followPart(); } // 재생선이 한 칸이라도 움직였을 때만
     rows.forEach((r, i) => {
       const now = player.playing && heard(tracks[i]) ? Math.min(1, Math.sqrt((player.levels[i] ?? 0) * gain(tracks[i].vol))) : 0, v = Math.max(now, r.shown * .74);
       if (Math.abs(v - r.shown) > .002 || (v === 0) !== (r.shown === 0)) r.live.style.transform = `scaleX(${v < .004 ? 0 : v})`;
@@ -343,7 +362,7 @@ async function openSong(next, on = false, { passing = false, at } = {}) {
   tracks = song.names.map((name, i) => ({ ...fresh(name), ...m?.tracks[i], name })); mix = m?.id ?? "base"; if (mix === "base") { MIXES.base[1](); if (!based()) mix = "same"; } custom = m?.custom ?? null; saved = m?.saved ?? []; loop = m?.loop ? { ...m.loop } : { on: false, a: null, b: null }; parked = passing && loop.on; if (parked) loop.on = false; tone = { key: m?.key ?? 0, tempo: m?.tempo ?? 1 };
   naming = false; openAt = -1; shown = null; localStorage.last = song.id; $("title").textContent = song.title;
   if (host.open) showP16(true); else $("app").style.visibility = "";
-  buildTracks(); paintTone(); listen(); player.setLoop(loop.on ? loop : null); if (on && player.playing) player.play(); played(); where(); refresh(); return true;
+  buildTracks(); paintTone(); listen(); player.setLoop(loop.on ? loop : null); if (on && player.playing) player.play(); played(); where(); refresh(); study(); return true;
 }
 async function playFrom(id, s) { setQueue(id); if (s === song ? (player.playing || play(true), true) : await openSong(s, true)) { hideList(); rise(); } }
 
@@ -560,7 +579,7 @@ async function bringAll() {
     }
     line.shift(); done++; if (stopping) break;
   }
-  writer.close(); busy = false; line = []; $("stopopen").hidden = true; awake(); refresh();
+  writer.close(); busy = false; line = []; $("stopopen").hidden = true; awake(); refresh(); study();
   if (bad.length) hint(bad.join("\n"), true); else if (stopping) hint(count ? `그만 열었어요. ${count}곡은 목록에 있어요.` : "그만 열었어요.");
   else if (count + same === 1 && !player.playing && !$("list").hidden && view === "songs" && !picking) { hint(""); setQueue(""); if (last === song || await openSong(last)) hideList(); }
   else hint(!count ? same === 1 ? "이미 목록에 있는 곡이에요." : `${same}곡 모두 이미 목록에 있어요.` : same ? `새로 연 곡은 ${count}개예요. 이미 있던 ${same}곡은 그대로 뒀어요.` : count === 1 ? anew ? `'${last.title}' 곡의 소리를 새 파일로 바꿨어요. 믹스는 그대로예요.` : `'${last.title}' 곡을 목록에 넣었어요.` : anew ? `${count}곡을 열었어요. 이미 있던 ${anew}곡은 소리만 새 파일로 바꿨어요.` : `${count}곡을 목록에 넣었어요.`);
@@ -570,7 +589,7 @@ async function bringAll() {
 async function keepSong(next) {
   const old = songs.find(x => x.title === next.title && x.names.join("\n") === next.names.join("\n") && !(x.from && next.from && x.from !== next.from)); if (!old) { songs.push(next); claim(next); return next; }
   const live = old === song, on = player.playing, at = player.time; if (live) { keepNow(); song = null; }
-  next.mix = old.mix; next.info = filled(old.info, next.info); next.p16 = old.p16; next.added = old.added; next.from ??= old.from; saveSong(next); songs[songs.indexOf(old)] = next; settle(old.id, next.id);
+  next.mix = old.mix; next.info = old.info; next.p16 = old.p16; next.added = old.added; next.from ??= old.from; saveSong(next); songs[songs.indexOf(old)] = next; settle(old.id, next.id);
   if (live) await openSong(next, on, { at, passing: parked }); dropSong(old.id).then(() => store.call("remove", { song: old.id })).catch(() => {}); return next;
 }
 const picked = input => { const files = [...input.files].map(file => ({ path: file.webkitRelativePath || file.name, file })); input.value = ""; return files; };
@@ -781,7 +800,7 @@ async function begin() {
   store.call("tidy", { keep: songs.map(s => s.id) }).catch(() => {});
   const last = songs.find(s => s.id === localStorage.last); if (last && await openSong(last, false, { at: marked(last) })) hideList();
 }
-const ready = begin(); ready.catch(e => hint(`시작하지 못했어요. ${e.message}`, true));
+const ready = begin(); ready.then(study, () => {}); ready.catch(e => hint(`시작하지 못했어요. ${e.message}`, true));
 window.stemmixer = { player, ready, openFiles, scan, get song() { return song; }, get songs() { return songs; }, get lists() { return lists; }, get busy() { return busy; }, get tracks() { return tracks; } }; // 시험용
 
 /* ---- 새 버전: 뒤에서 받아 두고, 버튼을 누르면 바꿈 ---- */

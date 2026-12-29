@@ -4,7 +4,6 @@ import { RATE } from "./player.js";
 import { SEAM, cut } from "./mp3.js";
 import { MAX_TRACKS, isZip, songsIn } from "./names.js";
 import { filesInZip } from "./zip.js";
-import { filled, tagged } from "./tags.js";
 
 export { BUCKET };
 const BATCH = 60;   // 한 번에 넘겨서 쓰는 덩어리 수(20초쯤)
@@ -37,18 +36,18 @@ export const sourceOf = tracks => tracks.map(({ file }) => file.mark ?? (file.fi
 export async function bring(store, { title, tracks, from }, step = () => {}) {
   for (const { file } of tracks) if (file.open) file.file = await file.open();
   if (tracks.length > MAX_TRACKS) throw new ImportError(`트랙이 ${tracks.length}개예요. ${MAX_TRACKS}개까지 열 수 있어요.`);
-  const id = crypto.randomUUID(), decoder = new OfflineAudioContext(2, 1, RATE), peaks = []; let frames = 0, info = {};
+  const id = crypto.randomUUID(), decoder = new OfflineAudioContext(2, 1, RATE), peaks = []; let frames = 0;
   await store.call("create", { song: id, tracks: tracks.length });
   try {
     for (const [t, { name, file }] of tracks.entries()) {
       const say = part => step((t + part) / tracks.length); say(0);
-      const bytes = file.bytes ? await file.bytes() : await file.file.arrayBuffer(); let done; info = filled(info, tagged(new Uint8Array(bytes)));
+      const bytes = file.bytes ? await file.bytes() : await file.file.arrayBuffer(); let done;
       try { done = await inPieces(store, decoder, t, bytes, say) ?? await whole(store, decoder, t, bytes, say); }
       catch (e) { throw e instanceof Unreadable ? new ImportError(`'${name}' 파일을 읽을 수 없어요. 이 기기가 모르는 형식이거나 손상된 파일이에요.`) : e; }
       frames = Math.max(frames, done.frames); peaks.push(done.peaks);
     }
     const bytes = await store.call("finish");
-    const song = { id, title, names: tracks.map(t => t.name), frames, peaks, bytes, source: sourceOf(tracks), from, info, added: Date.now() };
+    const song = { id, title, names: tracks.map(t => t.name), frames, peaks, bytes, source: sourceOf(tracks), from, added: Date.now() };
     await saveSong(song); return song;
   } catch (e) {
     await store.call("abort").catch(() => {}); await store.call("remove", { song: id }).catch(() => {});

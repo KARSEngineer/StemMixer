@@ -1,10 +1,13 @@
 /* 믹스, 재생목록, 원래 키와 BPM을 다른 기기로 옮기는 파일. 소리는 들어 있지 않음.
    안드로이드 크롬은 .json을 공유하지 못해서 이름은 .txt */
 import { MAX_TRACKS, KINDS } from "./names.js";
-import { filled } from "./tags.js";
 const FORMAT = 1;
 export class MoveError extends Error {}
 
+/* 비어 있는 것만 채움. 키는 음과 장단조를 한 덩어리로 봄 */
+export function filled(own = {}, more = {}) {
+  const { root, minor } = own.root === undefined ? more : own, bpm = own.bpm ?? more.bpm; return { ...root === undefined ? {} : { root }, ...root !== undefined && minor ? { minor } : {}, ...bpm ? { bpm } : {} };
+}
 /* 손으로 고쳤거나 깨진 파일이어도 앱이 이상해지지 않게, 아는 값만 범위 안에서 받음 */
 const num = (v, lo, hi, or) => typeof v === "number" && v >= lo && v <= hi ? v : or, some = v => Array.isArray(v) ? v : [];
 const track = (name, t) => ({ name, vol: t?.vol === null ? -Infinity : num(t?.vol, -Infinity, 12, 0), pan: num(t?.pan, -1, 1, 0), low: num(t?.low, -12, 12, 0), mid: num(t?.mid, -12, 12, 0), high: num(t?.high, -12, 12, 0), mute: t?.mute === true, solo: t?.solo === true }); // JSON에서는 -∞가 null이 됨
