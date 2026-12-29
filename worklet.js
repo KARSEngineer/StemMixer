@@ -141,10 +141,11 @@ export class Mixer {
     }
   }
 
-  /* 지금 들리는 자리. 키·템포를 바꾸면 읽는 자리(pos)보다 조금 뒤 */
+  /* 지금 들리는 자리. 키·템포를 바꾸면 읽는 자리(pos)보다 조금 뒤.
+     여기서부터 다시 읽기도 하므로 꼭 정수. 소수 자리에는 소리가 없어서 빈 값(NaN)이 엔진에 들어가고, 앱을 다시 켤 때까지 아무 소리도 안 나옴 */
   heard() {
     if (this.jump !== null) return this.jump; if (!this.kind) return this.pos; if (!this.live) return this.goal;
-    const h = this.fed - this.stretch.before - this.stretch.behind * this.tempo, m = this.marks; while (m.length > 1 && m[1].at <= h) m.shift(); return Math.min(this.frames, Math.max(0, m[0].pos + h - m[0].at));
+    const h = this.fed - this.stretch.before - this.stretch.behind * this.tempo, m = this.marks; while (m.length > 1 && m[1].at <= h) m.shift(); return Math.min(this.frames, Math.max(0, Math.round(m[0].pos + h - m[0].at)));
   }
   begin(at) { this.goal = at; this.pos = Math.max(0, at - ROLL); this.roll = at - this.pos; this.fed = 0; this.carry = 0; this.rise = FADE; this.marks = [{ at: 0, pos: this.pos }]; this.live = false; this.stretch.reset(this.key); }
 
