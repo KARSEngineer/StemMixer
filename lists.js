@@ -16,7 +16,8 @@ export function follow(order, now, step, around = false) {
 
 /* 고르는 화면: 폴더마다 묶고 이름 순서로. 폴더에서 오지 않은 곡이 먼저 */
 export const dirOf = from => from ? from.slice(0, Math.max(0, from.lastIndexOf("/"))) : "";
+export const byDir = (a, b) => (a !== "") - (b !== "") || natural(a, b);
 export function shelves(entries) {
   const map = new Map(); for (const e of entries) map.has(e.dir) ? map.get(e.dir).push(e) : map.set(e.dir, [e]);
-  return [...map].sort(([a], [b]) => (a !== "") - (b !== "") || natural(a, b)).map(([dir, inside]) => ({ dir, name: dir.split("/").at(-1), entries: inside.sort((a, b) => natural(a.title, b.title)) }));
+  return [...map].sort(([a], [b]) => byDir(a, b)).map(([dir, inside]) => ({ dir, name: dir.split("/").at(-1), entries: inside.sort((a, b) => natural(a.title, b.title)) }));
 }

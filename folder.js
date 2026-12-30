@@ -1,19 +1,20 @@
-/* 기기의 폴더를 연결해 두고 그 안의 곡 이름만 읽음. 소리는 곡을 눌렀을 때 불러옴 */
+/* 기기의 폴더들을 연결해 두고 그 안의 곡 이름을 읽음. 소리를 불러오는 것은 app.js */
 import { isAudio, isZip, natural, songsIn } from "./names.js";
 const DEEP = 4, MOST = 4000; // 저장소를 통째로 골라도 멈추지 않게
 
 /* 폴더 기억하기. 곡 목록(stemmixer)과 따로 두어 옛 버전이 열려 있어도 막히지 않음 */
 const db = () => new Promise((yes, no) => { const r = indexedDB.open("stemmixer-folder", 1); r.onupgradeneeded = () => r.result.createObjectStore("kept"); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
 const on = async (mode, use) => { const d = await db(); try { const t = d.transaction("kept", mode), r = use(t.objectStore("kept")); return await new Promise((yes, no) => { t.oncomplete = () => yes(r.result); t.onabort = t.onerror = () => no(t.error); }); } finally { d.close(); } };
-export const remembered = () => on("readonly", s => s.get("folder")).catch(() => undefined);
-export const remember = handle => on("readwrite", s => handle ? s.put(handle, "folder") : s.delete("folder")).catch(() => {});
+/* [{ name, handle, off, rest }]. 1.5.0까지는 폴더 하나만 "folder"에 있었음 */
+export const remembered = async () => { try { const one = await on("readonly", s => s.get("folder")); return await on("readonly", s => s.get("folders")) ?? (one ? [{ name: one.name, handle: one }] : []); } catch { return []; } };
+export const remember = all => on("readwrite", s => { s.delete("folder"); return s.put(all, "folders"); }).catch(() => {});
 
 export async function allowed(handle, ask = false) {
   if (!handle.queryPermission) return true;
-  return await handle.queryPermission({ mode: "read" }) === "granted" || ask && await handle.requestPermission({ mode: "read" }) === "granted";
+  return await handle.queryPermission({ mode: "read" }) === "granted" || ask && await handle.requestPermission({ mode: "read" }).catch(() => "") === "granted";
 }
 
-export async function filesUnder(handle) {
+export async function filesUnder(handle, name = handle.name) {
   const files = [];
   const walk = async (dir, path, deep) => {
     const inside = [];
@@ -23,7 +24,7 @@ export async function filesUnder(handle) {
     }
     for (const e of inside) if (files.length < MOST) await walk(e, `${path}${e.name}/`, deep + 1);
   };
-  await walk(handle, `${handle.name}/`, 0); return files;
+  await walk(handle, `${name}/`, 0); return files;
 }
 
 /* 폴더 안의 곡. ZIP은 열어 보지 않고 한 줄로 */

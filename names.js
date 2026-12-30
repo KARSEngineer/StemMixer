@@ -5,7 +5,7 @@ const ORDER = Object.keys(PARTS);
 const AUDIO = /\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff|caf|mp4|webm)$/i;
 const STEM = new RegExp(`^(.+?)\\s+-\\s+(${ORDER.join("|")})(?:\\s*\\(\\d+\\))?$`, "i");
 
-export const natural = (a, b) => a.localeCompare(b, "ko", { numeric: true, sensitivity: "base" });
+export const natural = new Intl.Collator("ko", { numeric: true, sensitivity: "base" }).compare;
 export const isZip = name => /\.zip$/i.test(name);
 export const isAudio = name => AUDIO.test(name) && !name.split("/").at(-1).startsWith("._") && !name.startsWith("__MACOSX/");
 
