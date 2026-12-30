@@ -150,7 +150,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .wide .list:has(#nav[hidden]) { grid-template: "head head" auto "songs songs" minmax(0, 1fr) "say say" auto "mini menu" auto / minmax(0, 1fr) minmax(0, 1fr); }
 .wide #nav { grid-template-columns: 78px; align-content: space-evenly; margin: calc(var(--top) * -1 - 4px) 16px 0 calc(var(--side) * -1 + 4px); padding: var(--top) 0 var(--bottom); border: 0; border-right: 1px solid var(--line); }
 .wide .list header { min-height: 46px; margin-right: 0; } .wide .list h2 { font-size: 18px; } .wide .acts { padding: 1px 0 1px 12px; align-items: center; } .wide .acts .openfile { height: 40px; }
-.wide .mini { margin: 0 calc(var(--side) * -1) 0 -16px; padding-left: 16px; } .wide .list:has(#nav[hidden]) .mini { margin-right: 0; } .wide #picks { padding: 6px 0 6px 12px; } .wide #picks .openfile { height: 44px; }
+.wide .mini { margin: 0 calc(var(--side) * -1) 0 -16px; padding-left: 16px; } .wide .list:has(#nav[hidden]) .mini { margin-right: 0; } .wide #picks { padding: 6px 0 6px 12px; } .wide #picks .openfile { height: 44px; } .wide .mini[hidden] + #picks { grid-column: 1 / -1; padding-left: 0; }
 
 .list ul { list-style: none; padding: 0; overflow-y: auto; }
 .list li { display: flex; align-items: center; border-bottom: 1px solid var(--line); min-height: 58px; flex-wrap: wrap; }
@@ -197,7 +197,7 @@ button { cursor: pointer; touch-action: manipulation; }
 .wide .head:has(.update:not([hidden])) { max-width: 400px; }
 
 /* 재생목록: 순서 바꾸기, 고르기, 아래의 지금 곡 */
-.grip { touch-action: none; cursor: grab; } .list .held { background: var(--chip); border-radius: 10px; } .list .edit { min-height: 0; padding-top: 6px; }
+.grip { touch-action: none; cursor: grab; } .list .tidy .folder { position: static; margin-top: 0; } .tidy div.pick { cursor: default; } .list .act [aria-pressed=true] { background: var(--ink); color: var(--bg); } .list .act .wide-p { flex-basis: 100%; } .list .held { background: var(--chip); border-radius: 10px; } .list .edit { min-height: 0; padding-top: 6px; }
 .choice .pick { display: flex; align-items: center; gap: 12px; } .choice .pick:disabled { opacity: .55; cursor: default; } .list .choice .pick .text { flex: 1; min-width: 0; font-size: 16px; color: var(--ink); } .list .choice .pick .text span { display: block; }
 .box { width: 28px; height: 28px; border-radius: 9px; border: 1.5px solid color-mix(in srgb, var(--soft) 55%, transparent); display: grid; place-items: center; flex: none; font-style: normal; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .choice [aria-checked=true] .box { background: var(--ink); border-color: var(--ink); color: var(--bg); }

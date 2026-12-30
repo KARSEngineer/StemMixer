@@ -14,10 +14,14 @@ export function follow(order, now, step, around = false) {
   return order[around ? (at + step + order.length) % order.length : at + step];
 }
 
-/* 고르는 화면: 폴더마다 묶고 이름 순서로. 폴더에서 오지 않은 곡이 먼저 */
+/* 폴더마다 묶고 순서를 정함. entries: [{ title, dir, spot, added }] (spot: 직접 정한 순서에서 곡을 가리키는 이름)
+   how: "name" 이름순(폴더에서 오지 않은 곡이 먼저), "new" 나중에 넣은 폴더가 먼저(폴더 안은 이름순),
+   "hand" 직접 정한 순서(hand: { dirs, items: { 폴더: [spot] } }). 거기에 없는 것은 이름순으로 뒤에. more: 곡이 없어도 보일 폴더 */
 export const dirOf = from => from ? from.slice(0, Math.max(0, from.lastIndexOf("/"))) : "";
-export const byDir = (a, b) => (a !== "") - (b !== "") || natural(a, b);
-export function shelves(entries) {
-  const map = new Map(); for (const e of entries) map.has(e.dir) ? map.get(e.dir).push(e) : map.set(e.dir, [e]);
-  return [...map].sort(([a], [b]) => byDir(a, b)).map(([dir, inside]) => ({ dir, name: dir.split("/").at(-1), entries: inside.sort((a, b) => natural(a.title, b.title)) }));
+const byDir = (a, b) => (a !== "") - (b !== "") || natural(a, b);
+export function shelves(entries, { how = "name", hand = {}, more = [] } = {}) {
+  const map = new Map(); for (const e of entries) map.has(e.dir) ? map.get(e.dir).push(e) : map.set(e.dir, [e]); for (const d of more) if (!map.has(d)) map.set(d, []);
+  const placed = (all = [], a, b) => { const [x, y] = [a, b].map(v => { const at = all.indexOf(v); return at < 0 ? all.length : at; }); return x - y; }, last = d => map.get(d).reduce((n, e) => Math.max(n, e.added ?? 0), 0), named = (a, b) => natural(a.title, b.title);
+  const dirs = [...map.keys()].sort(how === "hand" ? (a, b) => placed(hand.dirs, a, b) || byDir(a, b) : how === "new" ? (a, b) => last(b) - last(a) || byDir(a, b) : byDir);
+  return dirs.map(dir => ({ dir, name: dir.split("/").at(-1), entries: map.get(dir).sort(how === "hand" ? (a, b) => placed(hand.items?.[dir], a.spot, b.spot) || named(a, b) : how === "new" && !dir ? (a, b) => (b.added ?? 0) - (a.added ?? 0) || named(a, b) : named) }));
 }
