@@ -31,7 +31,8 @@
       <div class="origin"><button class="small" id="infogo"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 20 1-4.500L16.500 4a2 2 0 0 1 2.800 0l.7.7a2 2 0 0 1 0 2.800L8.500 19z"/></svg><span id="infotext"></span></button><button class="small" id="tunereset">원래대로</button></div>
     </section>
     <section class="tracks" id="tracks" aria-label="트랙"></section>
-    <section class="play" aria-label="재생">
+    <section class="play" id="play" aria-label="재생">
+      <div class="total"><button class="small" id="even">노멀라이즈</button><div class="meter" aria-hidden="true"><i id="dark"></i><i id="hold"></i><i class="full"></i></div><button class="small" id="most"><span>피크</span><b></b></button></div>
       <div class="wave" id="wave"><canvas id="cv"></canvas></div>
       <div class="times"><b id="now"></b><span class="lp" id="lp"></span><span id="len"></span></div>
       <div class="cut" id="cut" hidden>

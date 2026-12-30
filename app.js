@@ -5,6 +5,7 @@ import { TAG, VERSION } from "./version.js";
 import { KINDS, partOf } from "./names.js";
 import { dirOf, follow, readLists, shelves, swap, writeLists } from "./lists.js";
 import { FOUND } from "./analyze.js";
+import { evening, guess, loudness } from "./level.js";
 import { MoveError, baseOf, filled, pack, pair, songOf, unpack, wear } from "./move.js";
 
 const $ = id => document.getElementById(id);
@@ -37,10 +38,13 @@ function choose(id) {
 }
 function changed() { custom = copy(tracks); mix = "custom"; mixed(); }
 function mixed() { listen(); paint(); keep(); }
-function listen() { if (!host.open) player.set({ tracks: tracks.map(t => strip(t, heard(t))), main: { l: 1, r: 1 }, limit: .97, out: 1 }); }
+function listen() {
+  const set = tracks.map(t => strip(t, heard(t))), now = JSON.stringify(set); if (now !== sounding) { sounding = now; due = performance.now() + 250; } boost = even ? 10 ** (evening(loudOf(set)) / 20) : 1;
+  if (!host.open) player.set({ tracks: set.map(s => ({ ...s, l: s.l * boost, r: s.r * boost })), main: { l: 1, r: 1 }, limit: .97, out: 1 }); if (sent !== `${now} ${boost}`) { sent = `${now} ${boost}`; top = 0; settling = performance.now() + 400; paintPeak(); }
+}
 let later = 0;
 function keep() { clearTimeout(later); later = setTimeout(keepNow, 300); }
-function keepNow() { clearTimeout(later); if (!song) return; mark(); song.mix = { tracks: copy(tracks), id: mix, custom, saved, loop: { ...loop, on: loop.on || parked }, ...tone }; saveSong(song).catch(() => {}); }
+function keepNow() { clearTimeout(later); if (!song) return; mark(); song.mix = { tracks: copy(tracks), id: mix, custom, saved, loop: { ...loop, on: loop.on || parked }, ...tone, ...tilt && { tilt } }; saveSong(song).catch(() => {}); }
 
 function makeSlide({ cls = "", label, get, set, reset, text, tap, done = changed }) {
   const el = make("div", `slide ${cls}`); el.tabIndex = 0; el.setAttribute("role", "slider"); el.setAttribute("aria-label", label); el.setAttribute("aria-valuemin", 0); el.setAttribute("aria-valuemax", 100);
@@ -132,6 +136,55 @@ function paintChips() {
   if (on && shown !== mix) { box.scrollLeft = Math.max(0, last.offsetLeft + last.offsetWidth - box.offsetLeft - box.clientWidth + 16); shown = mix; }
 }
 
+/* ---- 전체 크기 ---- */
+/* 노멀라이즈(even)는 모든 곡에 함께: 지금 들리는 믹스가 TARGET이 되게 모든 트랙을 똑같이(boost) 키우거나 줄임.
+   sizes: 곡마다 한 번 재 둔 값. 이것으로 볼륨이나 솔로를 바꿔도 바로 맞춤. tilt: 음색을 바꿔서 달라진 크기(dB).
+   peaks: 지금 믹스를 끝까지 섞어 본 최고점(boost 전). 믹스가 바뀌면 다시 구함(due). top: 재생하면서 들은 최고점(키와 템포를 바꾸면 조금 다름) */
+let even = !!localStorage.even, sizes = null, boost = 1, tilt = 0, peaks = null, sounding = "", sent = "", due = 0, top = 0, settling = 0;
+const OVER = 10 ** (.05 / 20), inDb = v => 20 * Math.log10(v), toned = set => set.some(s => (s.l || s.r) && (s.low || s.mid || s.high)); // 넘은 것은 +0.1 dB로 보일 때부터
+const rough = set => sizes ? loudness(sizes, set) : guess(song.peaks, set), loudOf = set => { const v = rough(set); return v === null ? null : v + (toned(set) ? tilt : 0); };
+/* 재는 일은 다른 작업 스레드에서. 안 되면 null */
+const gauge = { worker: null, waiting: new Map(), turn: 0 };
+function ask(op, s, more) {
+  if (!gauge.worker) {
+    const end = () => { for (const yes of gauge.waiting.values()) yes(null); gauge.waiting.clear(); gauge.worker = null; }, w = gauge.worker = new Worker(new URL("./level-worker.js", import.meta.url), { type: "module" });
+    w.onmessage = ({ data }) => { gauge.waiting.get(data.turn)?.(data.value ?? null); gauge.waiting.delete(data.turn); }; w.onerror = e => { e.preventDefault(); w.terminate(); end(); };
+  }
+  return new Promise(yes => { const turn = ++gauge.turn; gauge.waiting.set(turn, yes); gauge.worker.postMessage({ op, turn, id: s?.id, tracks: s?.names.length, frames: s?.frames, ...more }); });
+}
+const strips = () => tracks.map(t => strip(t, heard(t)));
+async function gaugeNow() { const s = song, got = await ask("measure", s); measured.add(s.id); if (s !== song || !got || sizes) return; sizes = got; if (toned(strips())) due = 1; listen(); paint(); tend(); }
+async function survey() {
+  const s = song, now = sounding, set = strips(); due = 0; const got = await ask("scan", s, { strips: set }); if (!got || s !== song || now !== sounding) return;
+  peaks = got.peaks; peaks.most = peaks.reduce((a, b) => Math.max(a, b), 0); const was = tilt; tilt = got.lufs === undefined || got.lufs === null ? 0 : Math.round((got.lufs - (rough(set) ?? got.lufs)) * 100) / 100; if (tilt !== was) { listen(); keep(); } bars = null; draw(); paintPeak();
+}
+/* 다른 곡도 미리 재 둠: 곡이 바뀔 때 처음부터 맞는 크기로 나오게. 다음 곡부터 */
+const measured = new Set(); let tending = false;
+const tidyGauge = async () => { if ("even" in localStorage) for (const id of await ask("keep", null, { ids: songs.map(s => s.id) }) ?? []) measured.add(id); }; // 지운 곡의 값은 버림. 한 번도 안 켠 기기에는 값이 없음
+async function tend() {
+  if (tending) return; tending = true;
+  while (even && !studying && !busy) { const s = [song && follow(order(), song, 1, true), ...songs].find(s => s && !measured.has(s.id)); if (!s) break; await ask("measure", s); measured.add(s.id); }
+  tending = false;
+}
+const highest = () => Math.max(top, peaks ? peaks.most * boost : 0);
+function paintPeak() {
+  const v = highest(), over = v > OVER, text = v > 1e-4 ? `${over ? "+" : ""}${(Math.round(inDb(v) * 10) / 10 || 0).toFixed(1)}` : "–", b = $("most"); $("even").setAttribute("aria-pressed", even); b.lastChild.textContent = v > 1e-4 ? `${text} dB` : text; b.classList.toggle("over", over); b.classList.toggle("stale", !!due || !peaks);
+  b.setAttribute("aria-label", v > 1e-4 ? `피크 ${text} dB${over ? ", 0 dB를 넘어요" : ""}` : "피크");
+}
+$("even").onclick = () => { even = !even; localStorage.even = even ? 1 : ""; if (even && !sizes) gaugeNow(); listen(); paint(); toast(even ? "곡마다 소리 크기를 비슷하게 맞춰요. 트랙 볼륨은 트랙끼리의 균형만 바꿔요." : "노멀라이즈를 껐어요."); };
+$("most").onclick = () => {
+  const v = highest(), db = inDb(v); if (!(v > 1e-4)) return toast("지금 믹스에서 나는 소리가 없어요."); if (v <= OVER) return toast(`가장 큰 곳이 ${(Math.round(db * 10) / 10 || 0).toFixed(1)} dB이에요. 0 dB를 넘지 않아서 찢어지지 않아요.`);
+  let n = 0, last = -99; peaks?.forEach((p, i) => { if (p * boost > OVER) { if (i - last > RATE / BUCKET) n++; last = i; } }); const could = !even && evening(loudOf(strips())) < -.5;
+  toast(`${n ? `0 dB를 넘는 곳이 ${n}군데 있어요. 파형 위에 표시했어요.` : "0 dB를 넘었어요."} 넘는 만큼만 눌러서 찢어지지 않게 내보내요. ${could ? "노멀라이즈를 켜거나 볼륨을 낮추면 줄어요." : even ? "" : "볼륨을 낮추면 줄어요."}`.trim());
+};
+/* 막대: -48 ~ +6dB. 가장 큰 곳은 1초쯤 남겨 둠 */
+const scale = v => Math.max(0, Math.min(1, (inDb(v) + 48) / 54)); let lamp = 0, crest = { x: 0, at: 0 };
+function paintMeter() {
+  const v = player.playing ? player.top : 0, now = performance.now(); player.top = 0; if (v > top && now > settling) { top = v; if (v > (peaks ? peaks.most * boost : 0)) paintPeak(); }
+  const x = Math.max(scale(v), lamp - .03, 0); if (x !== lamp) { lamp = x; $("dark").style.transform = `scaleX(${1 - x})`; }
+  if (x >= crest.x || now - crest.at > 1200) { if (x !== crest.x) { $("hold").style.left = `${x * 100}%`; $("hold").style.opacity = x ? 1 : 0; } crest = { x, at: now }; }
+}
+
 /* ---- 키와 템포: 곡마다 따로. song.info: 직접 적은 원래 키(root 0~11, minor)와 bpm, song.found: 소리에서 알아낸 것(구간별) ---- */
 const KEYS = 12, SLOW = .5, FAST = 1.5, signed = n => `${n > 0 ? "+" : ""}${n}`, percent = () => `${Math.round(tone.tempo * 100)}%`;
 const FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"], SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"], toneNames = minor => (localStorage.sharp ? SHARP : FLAT).map(n => minor ? `${n}m` : n); // 설정에서 고름. 기본은 b
@@ -178,7 +231,7 @@ $("bpm").onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") $("bpm")
 let studying = null, scholar = null; const failed = new Set(), unknown = s => s.found?.v !== FOUND && !failed.has(s.id);
 function study() {
   if (studying && studying !== song && song && unknown(song)) { scholar.terminate(); scholar = studying = null; } // 듣는 곡부터
-  if (studying) return; const s = song && unknown(song) ? song : busy ? null : songs.find(unknown); if (!s) { scholar?.terminate(); scholar = null; return; }
+  if (studying) return; const s = song && unknown(song) ? song : busy ? null : songs.find(unknown); if (!s) { scholar?.terminate(); scholar = null; tend(); return; }
   if (!scholar) { scholar = new Worker(new URL("./analyze-worker.js", import.meta.url), { type: "module" }); scholar.onmessage = ({ data }) => studied(data); scholar.onerror = e => { e.preventDefault(); scholar.terminate(); scholar = null; studied({ error: e.message }); }; }
   studying = s; scholar.postMessage({ id: s.id, names: s.names, frames: s.frames, powers: s.peaks.map(p => p.reduce((n, v) => n + v * v, 0)) }); if (s === song) paintTone();
 }
@@ -217,7 +270,7 @@ function paint() {
 }
 
 /* 파형: 지금 들리는 트랙을 더한 크기 */
-let bars = null, colors = null;
+let bars = null, hot = [], colors = null; // hot: 0dB를 넘는 칸
 function shape(w) {
   const n = Math.max(1, Math.floor((w - 2) / 4)), all = song.peaks, count = Math.ceil(song.frames / BUCKET), g = tracks.map(t => heard(t) ? gain(t.vol) : 0);
   const sum = scale => Array.from({ length: n }, (_, k) => {
@@ -226,6 +279,7 @@ function shape(w) {
     return Math.sqrt(top);
   });
   if (song.norm?.n !== n) Object.defineProperty(song, "norm", { value: { n, top: Math.max(1, ...sum(() => 1)) }, configurable: true, enumerable: false });
+  hot = Array.from({ length: n }, (_, k) => { for (let i = Math.floor(k / n * count), b = Math.max(i + 1, Math.floor((k + 1) / n * count)); peaks && i < b; i++) if (peaks[i] * boost > OVER) return true; return false; });
   return sum(t => g[t]).map(v => Math.min(1, v / song.norm.top));
 }
 function draw() {
@@ -234,12 +288,12 @@ function draw() {
   const cv = $("cv"), w = cv.clientWidth, h = cv.clientHeight, k = Math.min(3, devicePixelRatio || 1); if (!w) return;
   if (cv.width !== Math.round(w * k) || cv.height !== Math.round(h * k)) { cv.width = Math.round(w * k); cv.height = Math.round(h * k); bars = null; }
   bars ??= shape(w);
-  if (!colors) { const css = getComputedStyle(document.body); colors = Object.fromEntries(["live", "wave", "loop", "loop-edge", "ink"].map(n => [n, css.getPropertyValue(`--${n}`).trim()])); }
+  if (!colors) { const css = getComputedStyle(document.body); colors = Object.fromEntries(["live", "wave", "loop", "loop-edge", "ink", "clip"].map(n => [n, css.getPropertyValue(`--${n}`).trim()])); }
   const g = cv.getContext("2d"), X = t => t / length * w, time = player.time;
   g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h);
   const box = (x, y, a, b, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect ? g.roundRect(x, y, a, b, r) : g.rect(x, y, a, b); g.fill(); };
   if (loop.on) box(X(loop.a), 0, X(loop.b - loop.a), h, 4, colors.loop);
-  bars.forEach((v, i) => { const x = 1 + i * 4, tall = Math.max(2, v * (h - 8)); box(x, (h - tall) / 2, 2.6, tall, 1.3, x < X(time) ? colors.live : colors.wave); });
+  bars.forEach((v, i) => { const x = 1 + i * 4, tall = Math.max(2, v * (h - 8)); box(x, (h - tall) / 2, 2.6, tall, 1.3, x < X(time) ? colors.live : colors.wave); if (hot[i]) box(x - .7, 0, 4, 5, 0, colors.clip); });
   if (loop.on) for (const t of [loop.a, loop.b]) { box(X(t) - 1, 0, 2, h, 0, colors["loop-edge"]); box(X(t) - 5, h / 2 - 11, 10, 22, 5, colors["loop-edge"]); }
   box(Math.min(w - 2, X(time) - 1), 0, 2, h, 0, colors.ink);
 }
@@ -252,13 +306,14 @@ function frame() {
   if (song && !host.open && covered()) paintMini();
   if (song && !host.open && !covered()) {
     const spot = `${Math.floor(player.time)} ${Math.round(player.time / length * $("cv").width)}`; if (drawn !== spot) { drawn = spot; draw(); followPart(); } // 재생선이 한 칸이라도 움직였을 때만
+    if (due && performance.now() > due) survey(); paintMeter();
     rows.forEach((r, i) => {
       const now = player.playing && heard(tracks[i]) ? Math.min(1, Math.sqrt((player.levels[i] ?? 0) * gain(tracks[i].vol))) : 0, v = Math.max(now, r.shown * .74);
       if (Math.abs(v - r.shown) > .002 || (v === 0) !== (r.shown === 0)) r.live.style.transform = `scaleX(${v < .004 ? 0 : v})`;
       r.shown = v < .004 ? 0 : v;
     });
   }
-  const moving = !host.open && !covered() && (player.playing || rows.some(r => r.shown)); setTimeout(() => requestAnimationFrame(frame), moving ? 24 : 240);
+  const moving = !host.open && !covered() && (player.playing || lamp || rows.some(r => r.shown)); setTimeout(() => requestAnimationFrame(frame), moving ? 24 : 240);
 }
 
 /* ---- 재생 ---- */
@@ -352,17 +407,18 @@ function marked(s) { const [id, t] = (localStorage.at ?? "").split(" "); return 
    at: 시작할 자리. 없으면 처음이나 반복 구간의 처음. 열었으면 true */
 let parked = false;
 async function openSong(next, on = false, { passing = false, at } = {}) {
-  if (song) keepNow(); const kept = next.mix?.loop, from = at < next.frames / RATE - 1 ? at : kept?.on && !passing ? kept.a : 0;
+  if (song) keepNow(); const kept = next.mix?.loop, from = at < next.frames / RATE - 1 ? at : kept?.on && !passing ? kept.a : 0, ready = even && ask("measure", next, { only: true });
   try { await player.open(next, on, next.mix, from); } catch (e) {
     if (player.song !== next) return false; song = null; player.close(); if (host.open) showP16(false); showList("songs"); if (e.name === "NotFoundError") { delete next.source; delete next.from; saveSong(next); }
     toast(e.name === "NotFoundError" ? "저장해 둔 소리가 없어졌어요. 파일을 다시 열어 주세요." : e.name === "NoModificationAllowedError" ? "다른 창에서 이 곡을 열고 있어요. 그 창을 닫고 다시 눌러 주세요." : `곡을 열지 못했어요. ${e.message}`); return false;
   }
+  const known = ready && await Promise.race([ready, new Promise(yes => setTimeout(yes, 200))]); // 재 둔 값이 있으면 처음부터 맞는 크기로
   if (player.song !== next) return false; // 그사이 다른 곡을 누름
-  song = next; length = song.frames / RATE; const m = song.mix;
+  song = next; sizes = known || null; peaks = null; sounding = sent = ""; tilt = next.mix?.tilt ?? 0; length = song.frames / RATE; const m = song.mix;
   tracks = song.names.map((name, i) => ({ ...fresh(name), ...m?.tracks[i], name })); mix = m?.id ?? "base"; if (mix === "base") { MIXES.base[1](); if (!based()) mix = "same"; } custom = m?.custom ?? null; saved = m?.saved ?? []; loop = m?.loop ? { ...m.loop } : { on: false, a: null, b: null }; parked = passing && loop.on; if (parked) loop.on = false; tone = { key: m?.key ?? 0, tempo: m?.tempo ?? 1 };
   naming = false; openAt = -1; shown = null; localStorage.last = song.id; $("title").textContent = song.title;
   if (host.open) showP16(true); else $("app").style.visibility = "";
-  buildTracks(); paintTone(); listen(); player.setLoop(loop.on ? loop : null); if (on && player.playing) player.play(); played(); where(); refresh(); study(); return true;
+  buildTracks(); paintTone(); listen(); player.setLoop(loop.on ? loop : null); if (on && player.playing) player.play(); played(); where(); refresh(); if (even && !sizes) gaugeNow(); study(); return true;
 }
 async function playFrom(id, s) { setQueue(id); if (s === song ? (player.playing || play(true), true) : await openSong(s, true)) { hideList(); rise(); } }
 
@@ -459,7 +515,7 @@ function songRows() {
 async function remove(s) {
   if (s === song) { player.close(); song = null; delete localStorage.last; }
   songs = songs.filter(x => x !== s); editing = null; s.from ? settle(s.id, `@${s.from}`) : settle(s.id); paintList(); // 폴더의 곡은 재생목록에 남아서 다시 불러올 수 있음
-  await dropSong(s.id); await store.call("remove", { song: s.id }).catch(() => {});
+  await dropSong(s.id); await store.call("remove", { song: s.id }).catch(() => {}); tidyGauge();
 }
 
 /* 재생목록 */
@@ -661,7 +717,7 @@ addEventListener("drop", async e => {
 
 /* ---- 설정, 알림, 화면 방향 ---- */
 let toasting = 0;
-function toast(text) { $("toast").textContent = text; $("toast").hidden = false; clearTimeout(toasting); toasting = setTimeout(() => $("toast").hidden = true, 5000); }
+function toast(text) { $("toast").textContent = text; $("toast").hidden = false; $("toast").style.bottom = song && !host.open && !covered() && !sheet() ? `${$("phone").getBoundingClientRect().bottom - $("play").getBoundingClientRect().top + 8}px` : ""; /* 믹서에서는 파형과 버튼을 가리지 않게 그 위에 */ clearTimeout(toasting); toasting = setTimeout(() => $("toast").hidden = true, 5000); }
 const home = () => showList(listOf(queue) ? queue : "songs");
 $("song").onclick = () => docked() ? pane() : home();
 $("listset").innerHTML = $("setgo").innerHTML; $("listset").onclick = () => $("setgo").onclick();
@@ -800,7 +856,7 @@ async function begin() {
   songs = (await allSongs()).sort((a, b) => a.added - b.added); if (!listOf(queue)) queue = ""; showList("songs");
   await player.start(); requestAnimationFrame(frame);
   remembered().then(handle => { if (handle && !folder) { folder = { name: handle.name, handle, songs: null }; refresh(); return scan(); } });
-  store.call("tidy", { keep: songs.map(s => s.id) }).catch(() => {});
+  store.call("tidy", { keep: songs.map(s => s.id) }).catch(() => {}); tidyGauge();
   const last = songs.find(s => s.id === localStorage.last); if (last && await openSong(last, false, { at: marked(last) })) hideList();
 }
 const ready = begin(); ready.then(study, () => {}); ready.catch(e => hint(`시작하지 못했어요. ${e.message}`, true));

@@ -35,7 +35,7 @@ class Biquad {
 }
 
 /* 채널 하나(또는 전체): 음색과 좌우별 크기 */
-class Strip {
+export class Strip {
   constructor(rate) { this.rate = rate; this.eq = [new Biquad(), new Biquad(), new Biquad()]; this.on = [false, false, false]; this.key = ""; this.l = this.r = 0; this.tl = this.tr = 1; }
   set({ l, r, low = 0, mid = 0, high = 0, freq = 1000 }) {
     this.tl = l; this.tr = r;
@@ -101,7 +101,7 @@ export class Mixer {
   load({ gen, tracks, frames, at = 0, fixed = [] }) {
     this.gen = gen; this.n = tracks; this.frames = frames; this.pos = at; this.jump = null; this.playing = false; this.gate = 0; this.loop = null; this.flowing = false;
     this.chunks = new Map(); this.asked = new Set(); this.strips = Array.from({ length: tracks }, () => new Strip(this.rate));
-    this.levels = new Float32Array(tracks); this.peak = 0; this.since = 0; this.stalled = false; this.fixed = fixed; this.kind = this.want; if (this.kind) this.begin(at); this.fetch();
+    this.levels = new Float32Array(tracks); this.peak = this.top = 0; this.since = 0; this.stalled = false; this.fixed = fixed; this.kind = this.want; if (this.kind) this.begin(at); this.fetch();
   }
   /* 키(반음)와 템포(배). kind: 0 그대로, 1 키만, 2 템포만, 3 둘 다. 바뀌면 소리를 잠깐 줄였다가 그 자리에서 이어감 */
   tune({ key = this.key, tempo = this.tempo } = {}) {
@@ -157,8 +157,8 @@ export class Mixer {
     this.finish(L, R, len);
     this.since += len;
     if (ended || this.since >= REPORT) {
-      this.tell({ gen: this.gen, pos: this.heard(), playing: this.playing, stalled: this.stalled, ended, levels: this.levels.slice(), peak: this.peak, starved: this.starved });
-      this.levels.fill(0); this.peak = 0; this.since = 0; this.fetch();
+      this.tell({ gen: this.gen, pos: this.heard(), playing: this.playing, stalled: this.stalled, ended, levels: this.levels.slice(), peak: this.peak, top: this.top, starved: this.starved });
+      this.levels.fill(0); this.peak = this.top = 0; this.since = 0; this.fetch();
     }
   }
   direct(L, R, len) {
@@ -243,6 +243,7 @@ export class Mixer {
       for (let i = 0; i < len; i++) { L[i] *= l += dl; R[i] *= r += dr; }
     }
     m.settle();
+    for (let i = 0; i < len; i++) { const a = Math.abs(L[i]), b = Math.abs(R[i]); if (a > this.top) this.top = a; if (b > this.top) this.top = b; } // 리미터가 누르기 전의 최고점
     this.lims[0].run(L, R, this.limit);
     if (this.out !== 1) for (let i = 0; i < len; i++) { L[i] *= this.out; R[i] *= this.out; }
     this.lims[1].run(L, R, .97);

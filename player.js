@@ -30,7 +30,7 @@ function silence(seconds = 30, rate = 8000) {
 
 export class Player extends EventTarget {
   constructor(store) {
-    super(); this.store = store; this.gen = 0; this.song = null; this.time = 0; this.playing = false; this.levels = []; this.loop = null; this.params = null; this.key = 0; this.tempo = 1; this.tunable = null; this.starved = 0; this.peak = 0;
+    super(); this.store = store; this.gen = 0; this.song = null; this.time = 0; this.playing = false; this.levels = []; this.loop = null; this.params = null; this.key = 0; this.tempo = 1; this.tunable = null; this.starved = 0; this.peak = 0; this.top = 0;
     const tag = this.tag = new Audio(); tag.preload = "none"; tag.loop = true; tag.src = silence(); // 재생할 때 읽음. 미리 읽으면 기기의 그래픽이 멈췄을 때 앱이 열리지 않음
     /* 전화가 오거나 이어폰이 빠지거나 다른 앱이 소리를 내면 기기가 tag를 멈추고, 끝나면 다시 틂. 그대로 따라감 */
     tag.addEventListener("pause", () => { if (this.playing && tag.paused) { this.pause(); this.say("change"); } });
@@ -99,7 +99,7 @@ export class Player extends EventTarget {
 
   hear(m) {
     if (m.gen !== this.gen) return;
-    this.levels = m.levels; this.starved = m.starved; this.peak = m.peak; this.stalled = m.stalled;
+    this.levels = m.levels; this.starved = m.starved; this.peak = m.peak; this.top = Math.max(this.top, m.top); this.stalled = m.stalled;
     if (!m.stalled) this.waited = performance.now();
     const at = m.pos / RATE; if (at !== this.last || m.stalled) this.moved = performance.now(); this.last = at;
     if (this.playing && performance.now() - (this.asked ?? 0) > 120) { const back = at < this.time - .3; this.time = at; if (back) this.say("move"); } // 구간 처음으로 돌아감
