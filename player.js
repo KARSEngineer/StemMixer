@@ -111,7 +111,7 @@ export class Player extends EventTarget {
     if (!this.playing || document.hidden || performance.now() - this.moved < 2500) return;
     this.moved = performance.now(); this.tries = (this.tries ?? 0) + 1;
     if (this.tries % 2) { this.ctx.resume().catch(() => {}); return; }
-    const old = this.ctx; this.node.disconnect(); this.node = null; await this.start(); old.close().catch(() => {}); await this.attach(); if (this.playing) this.play();
+    const old = this.ctx; this.node?.disconnect(); /* 지난번에 새로 열지 못했으면 node가 없음 */ this.node = null; await this.start(); old.close().catch(() => {}); await this.attach(); if (this.playing) this.play();
   }
 }
 const frames = loop => loop && { a: loop.a * RATE, b: loop.b * RATE };

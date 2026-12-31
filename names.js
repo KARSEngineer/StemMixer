@@ -3,6 +3,7 @@ export const MAX_TRACKS = 16;
 const PARTS = { vocals: "보컬", drums: "드럼", bass: "베이스", guitar: "기타", piano: "피아노", other6: "나머지", other4: "나머지", other: "나머지", mr: "MR" };
 const ORDER = Object.keys(PARTS);
 const AUDIO = /\.(mp3|wav|flac|m4a|aac|ogg|opus|aif|aiff|caf|mp4|webm)$/i;
+const PLAIN = /\.(wav|flac|aif|aiff|caf)$/i;
 const STEM = new RegExp(`^(.+?)\\s+-\\s+(${ORDER.join("|")})(?:\\s*\\(\\d+\\))?$`, "i");
 
 export const natural = new Intl.Collator("ko", { numeric: true, sensitivity: "base" }).compare;
@@ -35,7 +36,9 @@ export function songsIn(files, fallback = "") {
     const path = file.path.normalize("NFC").replaceAll("\\", "/"), cut = path.lastIndexOf("/"), base = path.slice(cut + 1).replace(/\.[^.]+$/, "").trim(), m = STEM.exec(base);
     return { file, base, dir: cut < 0 ? "" : path.slice(0, cut), song: m?.[1], part: m?.[2].toLowerCase() };
   });
-  return groupBy(read, f => f.dir).flatMap(inFolder => {
+  /* 같은 소리를 MP3와 WAV로 둘 다 둔 폴더: 함께 틀면 두 배로 겹치므로 하나만. 압축하지 않은 쪽이 먼저 */
+  const single = groupBy(read, f => `${f.dir}/${f.base.toLowerCase()}`).map(all => { const best = all.find(f => PLAIN.test(f.file.path)) ?? all[0]; return { ...best, also: all.filter(f => f !== best).map(f => f.file.path.replaceAll("\\", "/").split("/").at(-1).normalize("NFC")) }; });
+  return groupBy(single, f => f.dir).flatMap(inFolder => {
     const stems = groupBy(inFolder.filter(f => f.part), f => f.song.toLowerCase()), rest = [];
     for (const f of inFolder.filter(f => !f.part)) {
       const mine = stems.find(s => f.base.toLowerCase().startsWith(`${s[0].song.toLowerCase()} - `));
@@ -51,7 +54,7 @@ function others(files, folder) {
   if (!files.length) return [];
   const byPrefix = groupBy(files, f => f.base.includes(" - ") ? f.base.slice(0, f.base.indexOf(" - ")) : "");
   if (byPrefix.length > 1 && byPrefix.every(g => g.length > 1 && g[0].base.includes(" - "))) return byPrefix.flatMap(g => others(g, ""));
-  if (files.length === 1) return [{ title: files[0].base, tracks: [{ name: files[0].base, file: files[0].file }] }];
+  if (files.length === 1) return [{ title: files[0].base, tracks: [{ name: files[0].base, file: files[0].file, also: files[0].also }] }];
   const start = shared(files.map(f => f.base)), title = folder || start.replace(/[\s\-_.]+$/, "") || `${files.map(f => f.base).sort(natural)[0]} 외 ${files.length - 1}개`;
   return [{ title, tracks: named(files, "", start) }];
 }
@@ -66,12 +69,12 @@ function named(files, song, start = "") {
   const numbered = list.length > 1 && list.every(f => f.part || /^\d+[\s._-]+\D/.test(f.base.slice(start.length)));
   return list.map(f => {
     const own = song ? f.base.slice(song.length + 3) : f.base.slice(start.length);
-    return { name: f.part ? PARTS[f.part] : (numbered ? own.replace(/^\d+[\s._-]+/, "") : own) || f.base, part: f.part, file: f.file };
+    return { name: f.part ? PARTS[f.part] : (numbered ? own.replace(/^\d+[\s._-]+/, "") : own) || f.base, part: f.part, file: f.file, also: f.also };
   });
 }
 /* 다른 파트를 더한 파일(MR, Other4)을 그 파트들과 함께 틀면 소리가 겹치므로 뺌 */
 function withoutOverlap(song) {
   const has = new Set(song.tracks.map(t => t.part)), some = (...p) => p.some(x => has.has(x));
   const extra = t => t.part === "mr" && some("drums", "bass", "guitar", "piano", "other6", "other4", "other") || t.part === "other4" && some("guitar", "piano", "other6");
-  return { title: song.title, dropped: song.tracks.filter(extra).map(t => t.part === "mr" ? "MR" : "Other4"), tracks: song.tracks.filter(t => !extra(t)).map(({ name, file }) => ({ name, file })) };
+  return { title: song.title, dropped: [...song.tracks.filter(extra).map(t => t.part === "mr" ? "MR" : "Other4"), ...song.tracks.flatMap(t => t.also ?? [])], tracks: song.tracks.filter(t => !extra(t)).map(({ name, file }) => ({ name, file })) };
 }

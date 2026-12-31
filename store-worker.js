@@ -41,7 +41,7 @@ const ops = {
   },
   /* 가져오다 꺼져서 목록에 없는 소리를 지움 */
   async tidy({ keep }) {
-    for await (const name of (await folder()).keys()) { const song = name.replace(".pcm", ""); if (!keep.includes(song)) await ops.remove({ song }); } // 불러오는 중인 파일은 잠겨 있어서 지워지지 않음
+    for await (const name of (await folder()).keys()) { const song = name.replace(".pcm", ""); if (!keep.includes(song)) await ops.remove({ song }).catch(() => {}); } // 불러오는 중인 파일은 잠겨 있어서 지워지지 않음. 나머지는 계속 지움
   },
 };
 
